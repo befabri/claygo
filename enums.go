@@ -6,6 +6,14 @@ type LayoutDirection uint8
 const (
 	LeftToRight LayoutDirection = iota
 	TopToBottom
+	// BackToFront gives every child the whole content box and aligns each
+	// one on its own, as LeftToRight aligns children across its height; later
+	// children draw over earlier ones, in tree order. The fit size on each
+	// axis is the largest child plus padding. ChildGap, between-children
+	// borders and WrapChildren are ignored.
+	//
+	// claygo extension; upstream Clay has no overlapping in-flow layout.
+	BackToFront
 )
 
 // LayoutAlignmentX controls horizontal alignment of children.

@@ -44,6 +44,14 @@ var extensionScenes = map[string]func(*Context) RenderCommandArray{
 
 	"ext_clip_scopes_transition": sceneExtClipScopesTransition,
 	"ext_clip_scopes_exit":       sceneExtClipScopesExit,
+
+	"ext_back_to_front_layers":          sceneExtBackToFrontLayers,
+	"ext_back_to_front_fit":             sceneExtBackToFrontFit,
+	"ext_back_to_front_overflow":        sceneExtBackToFrontOverflow,
+	"ext_back_to_front_sizing":          sceneExtBackToFrontSizing,
+	"ext_back_to_front_text_wrap":       sceneExtBackToFrontTextWrap,
+	"ext_back_to_front_clip_scroll":     sceneExtBackToFrontClipScroll,
+	"ext_back_to_front_exit_transition": sceneExtBackToFrontExitTransition,
 }
 
 // extensionScenePrefix separates extension scenes from the upstream corpus in
@@ -749,4 +757,176 @@ func sceneExtClipScopesExit(c *Context) RenderCommandArray {
 		commands = c.EndLayout(0)
 	}
 	return commands
+}
+
+// Back to front: mirrors oracle/main.c's scene_ext_back_to_front_* scenes.
+
+func sceneExtBackToFrontLayers(c *Context) RenderCommandArray {
+	lines := [2]string{"let x = 1", "let y = x + 2"}
+	backgrounds := [2]Color{RGBA(50, 50, 60, 255), RGBA(40, 80, 40, 255)}
+	return singleFrame(c, func() {
+		Box(c, Decl{
+			Layout:          LayoutConfig{Sizing: Sizing{Width: SizingFixed(300), Height: SizingFit()}, LayoutDirection: TopToBottom},
+			BackgroundColor: RGBA(30, 30, 36, 255),
+		}, func() {
+			for row := range 2 {
+				Box(c, Decl{
+					Layout: LayoutConfig{
+						Sizing:          Sizing{Width: SizingGrow(0), Height: SizingFixed(20)},
+						Padding:         Padding{Left: 4},
+						ChildAlignment:  ChildAlignment{Y: AlignYCenter},
+						LayoutDirection: BackToFront,
+					},
+				}, func() {
+					Box(c, Decl{Layout: LayoutConfig{Sizing: Sizing{Width: SizingGrow(0), Height: SizingGrow(0)}}, BackgroundColor: backgrounds[row]}, nil)
+					Box(c, Decl{Layout: LayoutConfig{Sizing: Sizing{Width: SizingFit(), Height: SizingGrow(0)}}}, func() {
+						Box(c, Decl{Layout: LayoutConfig{Sizing: Sizing{Width: SizingFixed(float32(30 + 40*row)), Height: SizingGrow(0)}}}, nil)
+						Box(c, Decl{Layout: LayoutConfig{Sizing: Sizing{Width: SizingFixed(50), Height: SizingGrow(0)}}, BackgroundColor: extChipColor(row + 2)}, nil)
+					})
+					Text(c, lines[row], TextElementConfig{TextColor: RGBA(240, 240, 240, 255), FontSize: 14})
+				})
+			}
+		})
+	})
+}
+
+func sceneExtBackToFrontFit(c *Context) RenderCommandArray {
+	return singleFrame(c, func() {
+		Box(c, Decl{
+			Layout:          LayoutConfig{Sizing: Sizing{Width: SizingFit(), Height: SizingFit()}, Padding: PaddingAll(10), ChildGap: 10},
+			BackgroundColor: RGBA(30, 30, 36, 255),
+		}, func() {
+			Box(c, Decl{
+				Layout: LayoutConfig{
+					Sizing:          Sizing{Width: SizingFit(), Height: SizingFit()},
+					Padding:         Padding{Left: 8, Right: 12, Top: 4, Bottom: 6},
+					ChildGap:        10,
+					ChildAlignment:  ChildAlignment{X: AlignXCenter, Y: AlignYCenter},
+					LayoutDirection: BackToFront,
+					WrapChildren:    true,
+					WrapLineGap:     5,
+				},
+				BackgroundColor: RGBA(60, 60, 80, 255),
+				Border:          BorderElementConfig{Color: RGBA(220, 220, 220, 255), Width: BorderWidth{Left: 1, Right: 1, Top: 1, Bottom: 1, BetweenChildren: 2}},
+			}, func() {
+				extChip(c, 0, 100, 20)
+				extChip(c, 1, 40, 60)
+				extChip(c, 2, 70, 30)
+			})
+			Box(c, Decl{Layout: LayoutConfig{Padding: PaddingAll(8), LayoutDirection: BackToFront}, BackgroundColor: RGBA(80, 80, 120, 255)}, nil)
+		})
+	})
+}
+
+func sceneExtBackToFrontOverflow(c *Context) RenderCommandArray {
+	alignments := [2]ChildAlignment{{X: AlignXRight, Y: AlignYBottom}, {X: AlignXCenter, Y: AlignYCenter}}
+	return singleFrame(c, func() {
+		Box(c, Decl{
+			Layout:          LayoutConfig{Sizing: Sizing{Width: SizingFixed(400), Height: SizingFixed(200)}, Padding: PaddingAll(60), ChildGap: 80},
+			BackgroundColor: RGBA(30, 30, 36, 255),
+		}, func() {
+			for _, alignment := range alignments {
+				Box(c, Decl{
+					Layout:          LayoutConfig{Sizing: Sizing{Width: SizingFixed(60), Height: SizingFixed(40)}, ChildAlignment: alignment, LayoutDirection: BackToFront},
+					BackgroundColor: RGBA(60, 60, 80, 255),
+				}, func() {
+					extChip(c, 0, 100, 20)
+					extChip(c, 1, 20, 70)
+				})
+			}
+		})
+	})
+}
+
+func sceneExtBackToFrontSizing(c *Context) RenderCommandArray {
+	return singleFrame(c, func() {
+		Box(c, Decl{
+			Layout: LayoutConfig{
+				Sizing:          Sizing{Width: SizingFixed(200), Height: SizingFixed(100)},
+				Padding:         PaddingAll(10),
+				ChildGap:        10,
+				LayoutDirection: BackToFront,
+			},
+			BackgroundColor: RGBA(30, 30, 36, 255),
+		}, func() {
+			Box(c, Decl{Layout: LayoutConfig{Sizing: Sizing{Width: SizingGrow(0, 150), Height: SizingGrow(0)}}, BackgroundColor: extChipColor(0)}, nil)
+			Box(c, Decl{Layout: LayoutConfig{Sizing: Sizing{Width: SizingPercent(0.5), Height: SizingPercent(0.25)}}, BackgroundColor: extChipColor(1)}, nil)
+			extChip(c, 2, 250, 30)
+			Box(c, Decl{Layout: LayoutConfig{Padding: PaddingAll(2)}, BackgroundColor: RGBA(200, 200, 80, 255)}, func() {
+				Text(c, "a fit box whose words are wider than the stack", TextElementConfig{TextColor: RGBA(20, 20, 20, 255), FontSize: 12})
+			})
+		})
+	})
+}
+
+func sceneExtBackToFrontTextWrap(c *Context) RenderCommandArray {
+	return singleFrame(c, func() {
+		Box(c, Decl{
+			Layout:          LayoutConfig{Sizing: Sizing{Width: SizingFixed(120), Height: SizingFit()}, Padding: PaddingAll(4), LayoutDirection: BackToFront},
+			BackgroundColor: RGBA(30, 30, 36, 255),
+		}, func() {
+			Box(c, Decl{Layout: LayoutConfig{Sizing: Sizing{Width: SizingGrow(0), Height: SizingGrow(0)}}, BackgroundColor: extChipColor(0)}, nil)
+			Text(c, "the quick brown fox jumps over the lazy dog", TextElementConfig{TextColor: RGBA(240, 240, 240, 255), FontSize: 14})
+			extChip(c, 1, 2, 16)
+		})
+	})
+}
+
+func sceneExtBackToFrontClipScroll(c *Context) RenderCommandArray {
+	return singleFrame(c, func() {
+		Box(c, Decl{
+			Layout: LayoutConfig{
+				Sizing:          Sizing{Width: SizingFixed(100), Height: SizingFixed(50)},
+				Padding:         PaddingAll(5),
+				ChildAlignment:  ChildAlignment{X: AlignXRight, Y: AlignYTop},
+				LayoutDirection: BackToFront,
+			},
+			BackgroundColor: RGBA(30, 30, 36, 255),
+			Clip:            ClipElementConfig{Horizontal: true, Vertical: true, ChildOffset: Vector2{X: -20, Y: -10}},
+		}, func() {
+			Box(c, Decl{Layout: LayoutConfig{Sizing: Sizing{Width: SizingGrow(0), Height: SizingGrow(0)}}, BackgroundColor: extChipColor(0)}, nil)
+			extChip(c, 1, 150, 80)
+			extChip(c, 2, 30, 20)
+		})
+	})
+}
+
+// extDeclareBackToFrontExit mirrors oracle/main.c::ext_declare_back_to_front_exit.
+func extDeclareBackToFrontExit(c *Context, withB bool) {
+	layer := func(id string, i int, w, h float32, transition *TransitionElementConfig) {
+		decl := Decl{
+			Layout:          LayoutConfig{Sizing: Sizing{Width: SizingFixed(w), Height: SizingFixed(h)}},
+			BackgroundColor: extChipColor(i),
+		}
+		if transition != nil {
+			decl.Transition = *transition
+		}
+		BoxID(c, id, decl, nil)
+	}
+	transition := goldenTransitionConfig()
+	c.BeginLayout()
+	BoxID(c, "BackToFrontExitStack", Decl{
+		Layout: LayoutConfig{
+			Sizing:          Sizing{Width: SizingFixed(200), Height: SizingFixed(100)},
+			Padding:         PaddingAll(10),
+			ChildAlignment:  ChildAlignment{X: AlignXCenter, Y: AlignYCenter},
+			LayoutDirection: BackToFront,
+		},
+		BackgroundColor: RGBA(30, 30, 36, 255),
+	}, func() {
+		layer("BackToFrontExitA", 0, 120, 60, nil)
+		if withB {
+			layer("BackToFrontExitB", 1, 80, 40, &transition)
+		}
+		layer("BackToFrontExitC", 2, 40, 20, nil)
+	})
+}
+
+func sceneExtBackToFrontExitTransition(c *Context) RenderCommandArray {
+	extDeclareBackToFrontExit(c, true)
+	c.EndLayout(oracleTransitionDelta)
+	extDeclareBackToFrontExit(c, false)
+	c.EndLayout(oracleTransitionDelta)
+	extDeclareBackToFrontExit(c, false)
+	return c.EndLayout(oracleTransitionDelta)
 }

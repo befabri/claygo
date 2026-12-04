@@ -288,7 +288,9 @@ func (c *Context) emitTreeRoot(treeRoot *layoutElementTreeRoot) {
 					// Between-children divider rectangles. Iterates the layout
 					// axis, advancing a cursor by (child.dim + childGap) and
 					// emitting a divider at each gap.
-					if cur.Config.Border.Width.BetweenChildren > 0 && cur.Config.Border.Color.A > 0 {
+					// A back-to-front parent has no gap between children to divide.
+					if cur.Config.Border.Width.BetweenChildren > 0 && cur.Config.Border.Color.A > 0 &&
+						layoutCfg.LayoutDirection != BackToFront {
 						// Integer halving: upstream divides the uint16 fields
 						// before converting, so gap 7 gives 3, not 3.5.
 						halfGap := float32(layoutCfg.ChildGap / 2)
@@ -594,6 +596,10 @@ func (c *Context) emitTreeRoot(treeRoot *layoutElementTreeRoot) {
 
 		if layoutCfg.WrapChildren && cur.WrapLines.Length > 0 {
 			dfs, visited = c.positionWrapChildren(cur, bbox, scrollOffset, scrollData, dfs, visited)
+			continue
+		}
+		if layoutCfg.LayoutDirection == BackToFront {
+			dfs, visited = c.positionBackToFrontChildren(cur, bbox, scrollOffset, scrollData, dfs, visited)
 			continue
 		}
 

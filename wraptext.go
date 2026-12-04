@@ -179,6 +179,8 @@ func (c *Context) propagateTextHeights() {
 				continue
 			}
 			switch layoutCfg.LayoutDirection {
+			case BackToFront:
+				c.propagateBackToFrontHeight(cur)
 			case LeftToRight:
 				// Cross-axis (height) = max(child.height + padding, current)
 				for j := range cur.Children.Length {

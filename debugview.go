@@ -714,9 +714,12 @@ func (c *Context) debugInspectorBody(item *LayoutElementHashMapItem) {
 		if !le.IsTextElement {
 			lc := &le.Config.Layout
 			Text(c, "Layout Direction", debugTitleConfig())
-			if lc.LayoutDirection == TopToBottom {
+			switch lc.LayoutDirection {
+			case TopToBottom:
 				Text(c, "TOP_TO_BOTTOM", debugTextConfig())
-			} else {
+			case BackToFront:
+				Text(c, "BACK_TO_FRONT", debugTextConfig())
+			default:
 				Text(c, "LEFT_TO_RIGHT", debugTextConfig())
 			}
 			Text(c, "Sizing", debugTitleConfig())

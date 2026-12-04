@@ -1947,6 +1947,187 @@ static Clay_RenderCommandArray scene_ext_clip_scopes_exit(void) {
     return commands;
 }
 
+// ---------------------------------------------------------------------------
+// Extension scenes: claygo back to front (layout.layoutDirection = CLAY_BACK_TO_FRONT)
+// ---------------------------------------------------------------------------
+// Mirrored by the sceneExtBackToFront* builders in scenes_ext_test.go.
+
+// Two editor rows. Each 20 px row stacks a line background, a selection layer
+// and the text, drawn in that order. The background grows to the row's
+// 296 x 20 content box (left padding 4); the selection layer is a row of its
+// own whose spacer puts the selection 30 or 70 px into it; the text is
+// centered vertically.
+static Clay_RenderCommandArray scene_ext_back_to_front_layers(void) {
+    static const char *lines[2] = { "let x = 1", "let y = x + 2" };
+    Clay_Color backgrounds[2] = { { 50, 50, 60, 255 }, { 40, 80, 40, 255 } };
+    Clay_BeginLayout();
+    CLAY_AUTO_ID({
+        .layout = { .sizing = { CLAY_SIZING_FIXED(300), CLAY_SIZING_FIT(0) }, .layoutDirection = CLAY_TOP_TO_BOTTOM },
+        .backgroundColor = { 30, 30, 36, 255 },
+    }) {
+        for (int row = 0; row < 2; row++) {
+            CLAY_AUTO_ID({
+                .layout = {
+                    .sizing = { CLAY_SIZING_GROW(0), CLAY_SIZING_FIXED(20) },
+                    .padding = { .left = 4 },
+                    .childAlignment = { .y = CLAY_ALIGN_Y_CENTER },
+                    .layoutDirection = CLAY_BACK_TO_FRONT,
+                },
+            }) {
+                CLAY_AUTO_ID({ .layout = { .sizing = { CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0) } }, .backgroundColor = backgrounds[row] });
+                CLAY_AUTO_ID({ .layout = { .sizing = { CLAY_SIZING_FIT(0), CLAY_SIZING_GROW(0) } } }) {
+                    CLAY_AUTO_ID({ .layout = { .sizing = { CLAY_SIZING_FIXED(30 + 40 * row), CLAY_SIZING_GROW(0) } } });
+                    CLAY_AUTO_ID({ .layout = { .sizing = { CLAY_SIZING_FIXED(50), CLAY_SIZING_GROW(0) } }, .backgroundColor = ext_chip_color(row + 2) });
+                }
+                Clay_String line = { .length = (int32_t)strlen(lines[row]), .chars = lines[row] };
+                CLAY_TEXT(line, CLAY_TEXT_CONFIG({ .textColor = { 240, 240, 240, 255 }, .fontSize = 14 }));
+            }
+        }
+    }
+    return Clay_EndLayout(0.0f);
+}
+
+// Fit size: padding (8, 12, 4, 6) around the largest child on each axis gives
+// 120 x 70, with children centered. ChildGap, the between-children border and
+// wrapChildren are ignored; the outer border is drawn. The empty sibling is
+// its padding alone, 16 x 16.
+static Clay_RenderCommandArray scene_ext_back_to_front_fit(void) {
+    Clay_BeginLayout();
+    CLAY_AUTO_ID({
+        .layout = { .sizing = { CLAY_SIZING_FIT(0), CLAY_SIZING_FIT(0) }, .padding = CLAY_PADDING_ALL(10), .childGap = 10 },
+        .backgroundColor = { 30, 30, 36, 255 },
+    }) {
+        CLAY_AUTO_ID({
+            .layout = {
+                .sizing = { CLAY_SIZING_FIT(0), CLAY_SIZING_FIT(0) },
+                .padding = { 8, 12, 4, 6 },
+                .childGap = 10,
+                .childAlignment = { CLAY_ALIGN_X_CENTER, CLAY_ALIGN_Y_CENTER },
+                .layoutDirection = CLAY_BACK_TO_FRONT,
+                .wrapChildren = true,
+                .wrapLineGap = 5,
+            },
+            .backgroundColor = { 60, 60, 80, 255 },
+            .border = { .color = { 220, 220, 220, 255 }, .width = { 1, 1, 1, 1, 2 } },
+        }) {
+            ext_chip(0, 100, 20);
+            ext_chip(1, 40, 60);
+            ext_chip(2, 70, 30);
+        }
+        CLAY_AUTO_ID({ .layout = { .padding = CLAY_PADDING_ALL(8), .layoutDirection = CLAY_BACK_TO_FRONT }, .backgroundColor = { 80, 80, 120, 255 } });
+    }
+    return Clay_EndLayout(0.0f);
+}
+
+// Children larger than a fixed 60 x 40 stack overflow it without clamping:
+// aligned right and bottom, the 100-wide chip starts 40 px left of the stack
+// and the 70-high one 30 px above it; centered, each overflows both ends
+// equally.
+static Clay_RenderCommandArray scene_ext_back_to_front_overflow(void) {
+    Clay_ChildAlignment alignments[2] = { { CLAY_ALIGN_X_RIGHT, CLAY_ALIGN_Y_BOTTOM }, { CLAY_ALIGN_X_CENTER, CLAY_ALIGN_Y_CENTER } };
+    Clay_BeginLayout();
+    CLAY_AUTO_ID({
+        .layout = { .sizing = { CLAY_SIZING_FIXED(400), CLAY_SIZING_FIXED(200) }, .padding = CLAY_PADDING_ALL(60), .childGap = 80 },
+        .backgroundColor = { 30, 30, 36, 255 },
+    }) {
+        for (int i = 0; i < 2; i++) {
+            CLAY_AUTO_ID({
+                .layout = { .sizing = { CLAY_SIZING_FIXED(60), CLAY_SIZING_FIXED(40) }, .childAlignment = alignments[i], .layoutDirection = CLAY_BACK_TO_FRONT },
+                .backgroundColor = { 60, 60, 80, 255 },
+            }) {
+                ext_chip(0, 100, 20);
+                ext_chip(1, 20, 70);
+            }
+        }
+    }
+    return Clay_EndLayout(0.0f);
+}
+
+// Sizing in a fixed 200 x 100 stack with padding 10 (inner 180 x 80): GROW up
+// to 150 takes 150 x 80, PERCENT takes half by a quarter (90 x 20) with no gap
+// in the basis, FIXED 250 overflows, and a FIT box whose text is wider than
+// the stack shrinks to 180 and wraps.
+static Clay_RenderCommandArray scene_ext_back_to_front_sizing(void) {
+    Clay_BeginLayout();
+    CLAY_AUTO_ID({
+        .layout = { .sizing = { CLAY_SIZING_FIXED(200), CLAY_SIZING_FIXED(100) }, .padding = CLAY_PADDING_ALL(10), .childGap = 10, .layoutDirection = CLAY_BACK_TO_FRONT },
+        .backgroundColor = { 30, 30, 36, 255 },
+    }) {
+        CLAY_AUTO_ID({ .layout = { .sizing = { CLAY_SIZING_GROW(0, 150), CLAY_SIZING_GROW(0) } }, .backgroundColor = ext_chip_color(0) });
+        CLAY_AUTO_ID({ .layout = { .sizing = { CLAY_SIZING_PERCENT(0.5f), CLAY_SIZING_PERCENT(0.25f) } }, .backgroundColor = ext_chip_color(1) });
+        ext_chip(2, 250, 30);
+        CLAY_AUTO_ID({ .layout = { .padding = CLAY_PADDING_ALL(2) }, .backgroundColor = { 200, 200, 80, 255 } }) {
+            CLAY_TEXT(CLAY_STRING("a fit box whose words are wider than the stack"), CLAY_TEXT_CONFIG({ .textColor = { 20, 20, 20, 255 }, .fontSize = 12 }));
+        }
+    }
+    return Clay_EndLayout(0.0f);
+}
+
+// Text wrapped inside a 120-wide FIT-height stack: the stack's height follows
+// the wrapped lines plus padding, and the GROW background behind the text
+// fills that height. The caret drawn over the text is shorter, so the height
+// is the tallest layer's, not the last one's.
+static Clay_RenderCommandArray scene_ext_back_to_front_text_wrap(void) {
+    Clay_BeginLayout();
+    CLAY_AUTO_ID({
+        .layout = { .sizing = { CLAY_SIZING_FIXED(120), CLAY_SIZING_FIT(0) }, .padding = CLAY_PADDING_ALL(4), .layoutDirection = CLAY_BACK_TO_FRONT },
+        .backgroundColor = { 30, 30, 36, 255 },
+    }) {
+        CLAY_AUTO_ID({ .layout = { .sizing = { CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0) } }, .backgroundColor = ext_chip_color(0) });
+        CLAY_TEXT(CLAY_STRING("the quick brown fox jumps over the lazy dog"), CLAY_TEXT_CONFIG({ .textColor = { 240, 240, 240, 255 }, .fontSize = 14 }));
+        ext_chip(1, 2, 16);
+    }
+    return Clay_EndLayout(0.0f);
+}
+
+// A clipping, scrolled stack aligned right: GROW expands to the largest child
+// (150 x 80) instead of the 90 x 40 inner size, and every child moves by the
+// child offset.
+static Clay_RenderCommandArray scene_ext_back_to_front_clip_scroll(void) {
+    Clay_BeginLayout();
+    CLAY_AUTO_ID({
+        .layout = { .sizing = { CLAY_SIZING_FIXED(100), CLAY_SIZING_FIXED(50) }, .padding = CLAY_PADDING_ALL(5), .childAlignment = { CLAY_ALIGN_X_RIGHT, CLAY_ALIGN_Y_TOP }, .layoutDirection = CLAY_BACK_TO_FRONT },
+        .backgroundColor = { 30, 30, 36, 255 },
+        .clip = { .horizontal = true, .vertical = true, .childOffset = { -20, -10 } },
+    }) {
+        CLAY_AUTO_ID({ .layout = { .sizing = { CLAY_SIZING_GROW(0), CLAY_SIZING_GROW(0) } }, .backgroundColor = ext_chip_color(0) });
+        ext_chip(1, 150, 80);
+        ext_chip(2, 30, 20);
+    }
+    return Clay_EndLayout(0.0f);
+}
+
+// Three centered layers; B has an exit transition. Frames 2 and 3 omit it, so
+// its clone stays centered in the stack while it slides.
+static void ext_declare_back_to_front_exit(bool withB) {
+    Clay_TransitionElementConfig transition = {
+        .handler = linear_x_interpolator,
+        .duration = 1.0f,
+        .properties = CLAY_TRANSITION_PROPERTY_X,
+        .exit = { .setFinalState = exit_slide_off },
+    };
+    Clay_BeginLayout();
+    CLAY(CLAY_ID("BackToFrontExitStack"), {
+        .layout = { .sizing = { CLAY_SIZING_FIXED(200), CLAY_SIZING_FIXED(100) }, .padding = CLAY_PADDING_ALL(10), .childAlignment = { CLAY_ALIGN_X_CENTER, CLAY_ALIGN_Y_CENTER }, .layoutDirection = CLAY_BACK_TO_FRONT },
+        .backgroundColor = { 30, 30, 36, 255 },
+    }) {
+        CLAY(CLAY_ID("BackToFrontExitA"), { .layout = { .sizing = { CLAY_SIZING_FIXED(120), CLAY_SIZING_FIXED(60) } }, .backgroundColor = ext_chip_color(0) });
+        if (withB) {
+            CLAY(CLAY_ID("BackToFrontExitB"), { .layout = { .sizing = { CLAY_SIZING_FIXED(80), CLAY_SIZING_FIXED(40) } }, .backgroundColor = ext_chip_color(1), .transition = transition });
+        }
+        CLAY(CLAY_ID("BackToFrontExitC"), { .layout = { .sizing = { CLAY_SIZING_FIXED(40), CLAY_SIZING_FIXED(20) } }, .backgroundColor = ext_chip_color(2) });
+    }
+}
+
+static Clay_RenderCommandArray scene_ext_back_to_front_exit_transition(void) {
+    ext_declare_back_to_front_exit(true);
+    Clay_EndLayout(ORACLE_TRANSITION_DELTA);
+    ext_declare_back_to_front_exit(false);
+    Clay_EndLayout(ORACLE_TRANSITION_DELTA);
+    ext_declare_back_to_front_exit(false);
+    return Clay_EndLayout(ORACLE_TRANSITION_DELTA);
+}
+
 #endif // CLAY_ORACLE_UPSTREAM
 
 // ---------------------------------------------------------------------------
@@ -2030,6 +2211,13 @@ static Scene SCENES[] = {
     { "ext_clip_scopes_missing", scene_ext_clip_scopes_missing },
     { "ext_clip_scopes_transition", scene_ext_clip_scopes_transition },
     { "ext_clip_scopes_exit", scene_ext_clip_scopes_exit },
+    { "ext_back_to_front_layers", scene_ext_back_to_front_layers },
+    { "ext_back_to_front_fit", scene_ext_back_to_front_fit },
+    { "ext_back_to_front_overflow", scene_ext_back_to_front_overflow },
+    { "ext_back_to_front_sizing", scene_ext_back_to_front_sizing },
+    { "ext_back_to_front_text_wrap", scene_ext_back_to_front_text_wrap },
+    { "ext_back_to_front_clip_scroll", scene_ext_back_to_front_clip_scroll },
+    { "ext_back_to_front_exit_transition", scene_ext_back_to_front_exit_transition },
 #endif
 };
 static const int SCENE_COUNT = (int)(sizeof(SCENES) / sizeof(SCENES[0]));

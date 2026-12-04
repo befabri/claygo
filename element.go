@@ -140,6 +140,10 @@ func (c *Context) configureOpenElement(decl Decl) {
 		return
 	}
 	openLE.Config = decl
+	if decl.Layout.LayoutDirection == BackToFront {
+		// Left set, the child wrap hooks would pack its children into lines.
+		openLE.Config.Layout.WrapChildren = false
+	}
 	c.copyClipScopes(openLE)
 
 	if (decl.Layout.Sizing.Width.Type == SizingTypePercent && decl.Layout.Sizing.Width.Percent > 1) ||
@@ -268,6 +272,8 @@ func (c *Context) closeElement() {
 	childrenStart := c.layoutElementChildren.Length
 
 	switch layoutCfg.LayoutDirection {
+	case BackToFront:
+		c.closeBackToFront(openLE, childCount)
 	case LeftToRight:
 		openLE.Dimensions.Width = leftRightPadding
 		openLE.MinDimensions.Width = leftRightPadding
