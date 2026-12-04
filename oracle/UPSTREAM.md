@@ -167,6 +167,7 @@ Follow the [extension guide](../docs/extensions.md) when adding one.
 |---|---|---|
 | [Child wrapping](#child-wrap) | [wrapchildren.go](../wrapchildren.go) | [Header](patches/child-wrap.h), [patch](patches/0001-child-wrap.patch) |
 | [Floating clip scopes](#floating-clip-scopes) | [clip_scopes.go](../clip_scopes.go) | [Header](patches/clip-scopes.h), [patch](patches/0002-clip-scopes.patch) |
+| [Back to front](#back-to-front) | [backtofront.go](../backtofront.go) | [Header](patches/back-to-front.h), [patch](patches/0003-back-to-front.patch) |
 
 ### Child wrap
 
@@ -188,6 +189,16 @@ The `ext_clip_scopes_*` scenes cover clipping directions, missing targets,
 animations, and exiting panels. They also check pointer input and capture.
 See the [clip scopes specification](../docs/clip-scopes-spec.md) for the full
 behavior and limits.
+
+### Back to front
+
+The `BackToFront` layout direction gives every child the parent's whole
+content box and draws later children over earlier ones, in tree order. A
+tree that does not use the value is unchanged, and a parent with one child
+lays out as a row or column would, outside the cases the specification lists.
+
+Regression tests live in [backtofront_test.go](../backtofront_test.go).
+The shared C and Go scenes use the `ext_back_to_front_*` prefix.
 
 ### When upstream adds an equivalent feature
 

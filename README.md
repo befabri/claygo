@@ -260,8 +260,8 @@ For host-managed scroll views, enable external scroll handling with
 
 ## Extensions beyond upstream Clay
 
-claygo adds child wrapping and clip scopes for floating panels. Both are off
-by default.
+claygo adds child wrapping, clip scopes for floating panels, and a
+back-to-front layout direction. All are off by default.
 
 ### Child wrapping (`LayoutConfig.WrapChildren`)
 
@@ -325,6 +325,40 @@ both flags off add no restriction.
 `ClipToAttachedParent` still applies the parent's clipping as well.
 `ClipToNone` turns off that inheritance but keeps explicit scopes active.
 See the [clip scopes specification](docs/clip-scopes-spec.md) for details.
+
+### Back to front (`LayoutDirection: BackToFront`)
+
+Use `BackToFront` to stack layers inside an element without floating them.
+Every child gets the element's whole content box, and later children draw
+over earlier ones. This editor row puts a selection under its text:
+
+```go
+claygo.Box(ctx, claygo.Decl{
+    Layout: claygo.LayoutConfig{
+        Sizing:          claygo.Sizing{Width: claygo.SizingGrow(), Height: claygo.SizingFixed(20)},
+        ChildAlignment:  claygo.ChildAlignment{Y: claygo.AlignYCenter},
+        LayoutDirection: claygo.BackToFront,
+    },
+}, func() {
+    // Back: the selection, 30 px into the row.
+    claygo.Box(ctx, claygo.Decl{Layout: claygo.LayoutConfig{Sizing: claygo.Sizing{Height: claygo.SizingGrow()}}}, func() {
+        claygo.Box(ctx, claygo.Decl{Layout: claygo.LayoutConfig{Sizing: claygo.Sizing{Width: claygo.SizingFixed(30)}}}, nil)
+        claygo.Box(ctx, claygo.Decl{
+            Layout:          claygo.LayoutConfig{Sizing: claygo.Sizing{Width: claygo.SizingFixed(50), Height: claygo.SizingGrow()}},
+            BackgroundColor: selection,
+        }, nil)
+    })
+    // Front: the text.
+    claygo.Text(ctx, line, textConfig)
+})
+```
+
+The element fits its largest child plus padding. `ChildAlignment` places
+each child on its own along both axes, and a child larger than the element
+overflows it. Because the layers stay in the tree, they keep the element's
+z-index, clipping, and scroll offset; a floating layer would draw after the
+whole tree instead. `ChildGap`, between-children borders, and `WrapChildren`
+have no effect.
 
 ## Thread safety
 
