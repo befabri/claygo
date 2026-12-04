@@ -1,5 +1,9 @@
 CC      ?= cc
 CFLAGS  ?= -O2 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers
+# Goldens are compared byte for byte, so every float operation must round on
+# its own. A compiler that fuses multiply-adds, as builds for x86-64-v3 or
+# arm64 do, moves results by the last bit; Go does not fuse them here.
+FPFLAGS := -ffp-contract=off
 SRC     := main.c
 BIN     := oracle
 BIN_UPSTREAM := oracle-upstream
@@ -36,15 +40,15 @@ clay_ext.h clay_native.h:
 # The patched oracle: every scene, upstream and extension. clay_ext.h
 # #includes patches/*.h, so the binary depends on them directly.
 $(BIN): $(SRC) clay_ext.h $(EXT_HEADERS)
-	$(CC) $(CFLAGS) -o $@ $(SRC)
+	$(CC) $(CFLAGS) $(FPFLAGS) -o $@ $(SRC)
 
 # The verbatim oracle: built straight from clay.h, lists only upstream scenes.
 $(BIN_UPSTREAM): $(SRC) clay.h
-	$(CC) $(CFLAGS) -DCLAY_ORACLE_UPSTREAM -o $@ $(SRC)
+	$(CC) $(CFLAGS) $(FPFLAGS) -DCLAY_ORACLE_UPSTREAM -o $@ $(SRC)
 
 # Native corrections only: no extension fields or implementation are compiled.
 $(BIN_NATIVE): $(SRC) clay_native.h $(wildcard patches/native-*.h)
-	$(CC) $(CFLAGS) -DCLAY_ORACLE_NATIVE -o $@ $(SRC)
+	$(CC) $(CFLAGS) $(FPFLAGS) -DCLAY_ORACLE_NATIVE -o $@ $(SRC)
 
 # Regenerate every committed golden JSON file under ../testdata/. Upstream
 # scenes come from the verbatim binary, native_ scenes from the native-only
