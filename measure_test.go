@@ -10,11 +10,7 @@ import (
 func deterministicMeasureTextForTest(text StringSlice, cfg *TextElementConfig, _ any) Dimensions {
 	charW := float32(int(float32(cfg.FontSize) * 0.55))
 	chars := len(text.Text)
-	gaps := float32(0)
-	if chars > 0 {
-		gaps = float32(chars - 1)
-	}
-	w := float32(chars)*charW + gaps*float32(cfg.LetterSpacing)
+	w := float32(chars) * (charW + float32(cfg.LetterSpacing))
 	var h float32
 	if cfg.LineHeight > 0 {
 		h = float32(cfg.LineHeight)
@@ -121,15 +117,16 @@ func TestMeasureTextCachedUnwrappedDimensions(t *testing.T) {
 		wantHeight float32
 	}{
 		{
-			// charW = floor(14*0.55) = 7; "hi" -> 2*7 + 1*1 = 15; minus letterSpacing 1 = 14.
+			// charW = floor(14*0.55) = 7; "hi" -> 2*(7+1) = 16; minus the
+			// spacing after the last character = 15.
 			name:       "hi/fs14/ls1",
 			text:       "hi",
 			cfg:        TextElementConfig{FontSize: 14, LetterSpacing: 1},
-			wantWidth:  14,
+			wantWidth:  15,
 			wantHeight: 18, // fs + 4
 		},
 		{
-			// "a" -> 1*7 + 0*ls = 7; minus letterSpacing 0 = 7.
+			// "a" -> 1*(7+0) = 7; minus letterSpacing 0 = 7.
 			name:       "a/fs14",
 			text:       "a",
 			cfg:        TextElementConfig{FontSize: 14},
@@ -137,7 +134,7 @@ func TestMeasureTextCachedUnwrappedDimensions(t *testing.T) {
 			wantHeight: 18,
 		},
 		{
-			// "abc def" splits at the space: word "abc" -> 3*7 + 2*0 = 21, word "def"
+			// "abc def" splits at the space: word "abc" -> 3*(7+0) = 21, word "def"
 			// -> same. Space width is 1*7 = 7. Line width = 21 + 7 + 21 = 49. Minus
 			// letterSpacing 0 = 49.
 			name:       "abc def/fs14",

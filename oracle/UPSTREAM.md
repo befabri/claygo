@@ -154,6 +154,40 @@ The implementation is in [native_clipping.go](../native_clipping.go) and
 [native_clip_test.go](../native_clip_test.go) contains the regression tests
 and `native_clip_*` scenes.
 
+### Text wrapping
+
+Clay asks the measure function to include letter spacing; its raylib and
+GLES3 renderers add one spacing after every character measured. Clay takes
+the last one off a text it lays out on one line, but its wrapping did not
+agree with that. The correction, which upstream's open pull request
+[nicbarker/clay#642](https://github.com/nicbarker/clay/pull/642) also makes
+to the wrap loop, changes these cases:
+
+- A wrapped line no longer gains a spacing per word, and every line, not
+  only the last, drops the spacing after its last character. A spaced
+  paragraph no longer wraps early, and a text split only at newlines no
+  longer wraps inside its own fitted box.
+- Whether a word fits is decided without the spacing its line drops.
+- A text's minimum width, its widest word, drops that spacing too.
+- A text with nothing measured stays at zero width instead of minus a
+  spacing.
+- An empty line has no final character to trim. Upstream read the previous
+  line's, so a newline after a lone word too wide for its line, ending in a
+  space, gave a line of length -1; the Go port panicked on it.
+
+A measure function that adds no spacing, as most of Clay's other renderers
+do, or adds it only between glyphs, gets every line one spacing narrower
+than its text, where before only an unwrapped text was.
+
+The deterministic measure in [main.c](main.c) and the Go tests counts
+spacing as the raylib renderer does. The implementation is in
+[measure.go](../measure.go) and [wraptext.go](../wraptext.go), with
+[0000-native-text-wrap.patch](patches/0000-native-text-wrap.patch) as the C
+reference. [textwrap_test.go](../textwrap_test.go) holds the
+`native_text_wrap` scene, checks each line against its text measured alone,
+and pins where the lines break, how wide the boxes are, and where centred
+lines sit.
+
 When upstream fixes one of these cases, port its implementation. Remove our
 matching patch changes once the regression also passes against original Clay.
 

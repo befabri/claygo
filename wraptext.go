@@ -73,9 +73,13 @@ func (c *Context) wrapTextElements() {
 
 			// Lone-word-too-wide: emit the word as its own line so the user
 			// at least sees it, even though it'll clip.
-			if lineLengthChars == 0 && lineWidth+word.Width > containerWidth {
+			// Native text-wrap fix: a line drops the spacing after its
+			// last character, so whether a word fits is decided without it.
+			if lineLengthChars == 0 && lineWidth+word.Width-letterSpacing > containerWidth {
+				// Native text-wrap fix: every line, as the whole text
+				// unwrapped, drops the spacing after its last character.
 				c.wrappedTextLines.Add(WrappedTextLine{
-					Dimensions: Dimensions{Width: word.Width, Height: lineHeight},
+					Dimensions: Dimensions{Width: word.Width - letterSpacing, Height: lineHeight},
 					Line:       String{Text: text[word.StartOffset : word.StartOffset+word.Length]},
 				})
 				textData.WrappedLines.Length++
@@ -86,20 +90,21 @@ func (c *Context) wrapTextElements() {
 
 			// Newline marker (length == 0) OR next word doesn't fit:
 			// flush the current line.
-			if word.Length == 0 || lineWidth+word.Width > containerWidth {
-				// Trim trailing space if present. Matches C's `text[MAX(idx, 0)]`:
-				// when lineStartOffset+lineLengthChars==0 (newline at very start of
-				// content), C reads text[0]; we replicate by clamping idx to 0.
-				finalCharIsSpace := false
-				idx := max(lineStartOffset+lineLengthChars-1, 0)
-				if int(idx) < len(text) && text[idx] == ' ' {
-					finalCharIsSpace = true
-				}
+			if word.Length == 0 || lineWidth+word.Width-letterSpacing > containerWidth {
+				// Trim trailing space if present. Native text-wrap fix: an empty
+				// line has no final character; upstream read the previous line's,
+				// and a line ended by a newline after a lone too-wide word ending
+				// in a space came out one character short of empty.
+				finalCharIsSpace := lineLengthChars > 0 && text[lineStartOffset+lineLengthChars-1] == ' '
+
 				lineDim := Dimensions{Width: lineWidth, Height: lineHeight}
 				lineStr := text[lineStartOffset : lineStartOffset+lineLengthChars]
 				if finalCharIsSpace {
 					lineDim.Width -= spaceWidth
 					lineStr = text[lineStartOffset : lineStartOffset+lineLengthChars-1]
+				}
+				if lineLengthChars > 0 {
+					lineDim.Width -= letterSpacing
 				}
 				c.wrappedTextLines.Add(WrappedTextLine{
 					Dimensions: lineDim,
@@ -118,14 +123,16 @@ func (c *Context) wrapTextElements() {
 				continue
 			}
 
-			// Word fits — append it to the current line.
-			lineWidth += word.Width + letterSpacing
+			// Word fits — append it to the current line. Native text-wrap
+			// fix: the measure function adds the spacing after every
+			// character, so a word adds no more.
+			lineWidth += word.Width
 			lineLengthChars += word.Length
 			wordIndex = word.Next
 		}
 
-		// Trailing line: any leftover chars get one final line. Trim the
-		// final letterSpacing that was added speculatively.
+		// Trailing line: any leftover chars get one final line, without the
+		// spacing after its last character.
 		if lineLengthChars > 0 {
 			c.wrappedTextLines.Add(WrappedTextLine{
 				Dimensions: Dimensions{Width: lineWidth - letterSpacing, Height: lineHeight},

@@ -46,7 +46,8 @@ static void configure_with_disabled_clip_scopes(Clay_ElementDeclaration declarat
 // ---------------------------------------------------------------------------
 // char_w  = floor(fontSize * 0.55)
 // line_h  = lineHeight if > 0 else fontSize + 4
-// width   = chars * char_w + max(0, chars-1) * letterSpacing
+// width   = chars * (char_w + letterSpacing): a spacing after every
+//           character, as Clay's raylib and GLES3 renderers measure it
 // Newlines split words; we measure the full string here (Clay slices it per
 // word internally). Real renderers will obviously do better, but for golden
 // outputs we want a fixed function both sides agree on.
@@ -54,8 +55,7 @@ static Clay_Dimensions measure_text(Clay_StringSlice text, Clay_TextElementConfi
     (void)user;
     float char_w = (float)(int)((float)cfg->fontSize * 0.55f);
     int chars = text.length;
-    float gaps = chars > 0 ? (float)(chars - 1) : 0.0f;
-    float w = (float)chars * char_w + gaps * (float)cfg->letterSpacing;
+    float w = (float)chars * (char_w + (float)cfg->letterSpacing);
     float h = (float)(cfg->lineHeight > 0 ? cfg->lineHeight : (uint16_t)(cfg->fontSize + 4));
     return (Clay_Dimensions){ w, h };
 }
@@ -1177,6 +1177,47 @@ static Clay_RenderCommandArray scene_native_clip_exit(void) {
     return commands;
 }
 
+// Text wrapping with letter spacing measured once: wrapped lines, a word
+// alone, lines split at newlines, words wider than their container, wrapped
+// centred lines, an empty text beside another, and texts shrunk to their
+// widest word all drop only the spacing after their last character. An
+// empty line after a too-wide word ending in a space stays empty. The boxes
+// are drawn so their widths are in the golden.
+static void wrap_text(Clay_String text, uint16_t spacing, Clay_TextElementConfigWrapMode wrap, Clay_TextAlignment alignment) {
+    CLAY_TEXT(text, CLAY_TEXT_CONFIG({.textColor = {240, 240, 240, 255}, .fontSize = 16, .letterSpacing = spacing, .wrapMode = wrap, .textAlignment = alignment}));
+}
+
+static void wrap_box(const char *id, float width, Clay_String text, uint16_t spacing, Clay_TextElementConfigWrapMode wrap, Clay_TextAlignment alignment) {
+    CLAY(CLAY_SID(((Clay_String){.length = (int32_t)strlen(id), .chars = id})), {
+        .layout = {.sizing = {width > 0 ? CLAY_SIZING_FIXED(width) : CLAY_SIZING_FIT(0), CLAY_SIZING_FIT(0)}},
+        .backgroundColor = {30, 30, 36, 255},
+    }) {
+        wrap_text(text, spacing, wrap, alignment);
+    }
+}
+
+static Clay_RenderCommandArray scene_native_text_wrap(void) {
+    Clay_BeginLayout();
+    CLAY(CLAY_ID("column"), {.layout = {.layoutDirection = CLAY_TOP_TO_BOTTOM, .childGap = 4}}) {
+        wrap_box("wrapped", 200, CLAY_STRING("The quick brown fox jumps over the lazy dog"), 2, CLAY_TEXT_WRAP_WORDS, CLAY_TEXT_ALIGN_LEFT);
+        wrap_box("word", 0, CLAY_STRING("spacing"), 3, CLAY_TEXT_WRAP_NONE, CLAY_TEXT_ALIGN_LEFT);
+        wrap_box("lines", 0, CLAY_STRING("first line\nsecond"), 1, CLAY_TEXT_WRAP_NEWLINES, CLAY_TEXT_ALIGN_LEFT);
+        wrap_box("narrow", 30, CLAY_STRING("unbreakable words"), 2, CLAY_TEXT_WRAP_WORDS, CLAY_TEXT_ALIGN_LEFT);
+        wrap_box("exact", 48, CLAY_STRING("abcd ab cd"), 2, CLAY_TEXT_WRAP_WORDS, CLAY_TEXT_ALIGN_LEFT);
+        wrap_box("centred", 120, CLAY_STRING("centre these uneven lines"), 4, CLAY_TEXT_WRAP_WORDS, CLAY_TEXT_ALIGN_CENTER);
+        wrap_box("loading", 30, CLAY_STRING("Loading \nplease wait"), 2, CLAY_TEXT_WRAP_WORDS, CLAY_TEXT_ALIGN_LEFT);
+        CLAY(CLAY_ID("row"), {.backgroundColor = {50, 50, 60, 255}}) {
+            wrap_text(CLAY_STRING(""), 3, CLAY_TEXT_WRAP_WORDS, CLAY_TEXT_ALIGN_LEFT);
+            wrap_text(CLAY_STRING("x"), 0, CLAY_TEXT_WRAP_WORDS, CLAY_TEXT_ALIGN_LEFT);
+        }
+        CLAY(CLAY_ID("squeeze"), {.layout = {.layoutDirection = CLAY_TOP_TO_BOTTOM, .sizing = {CLAY_SIZING_FIXED(40), CLAY_SIZING_FIT(0)}}}) {
+            wrap_box("shrunk", 0, CLAY_STRING("wide words"), 2, CLAY_TEXT_WRAP_WORDS, CLAY_TEXT_ALIGN_LEFT);
+            wrap_box("shrunk-first", 0, CLAY_STRING("words wide"), 2, CLAY_TEXT_WRAP_WORDS, CLAY_TEXT_ALIGN_LEFT);
+        }
+    }
+    return Clay_EndLayout(0.0f);
+}
+
 #endif
 
 #if !defined(CLAY_ORACLE_UPSTREAM) && !defined(CLAY_ORACLE_NATIVE)
@@ -2182,6 +2223,7 @@ static Scene SCENES[] = {
     { "native_clip_offscreen", scene_native_clip_offscreen },
     { "native_clip_exit", scene_native_clip_exit },
     { "native_clip_culled", scene_native_clip_culled },
+    { "native_text_wrap", scene_native_text_wrap },
 #endif
 #if !defined(CLAY_ORACLE_UPSTREAM) && !defined(CLAY_ORACLE_NATIVE)
     { "ext_wrap_rows_basic",              scene_ext_wrap_rows_basic              },

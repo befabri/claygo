@@ -180,6 +180,7 @@ func (c *Context) measureTextCached(text string, cfg *TextElementConfig) *Measur
 	var start int32
 	var end int32
 	var lineWidth, measuredWidth, measuredHeight float32
+	letterSpacing := float32(cfg.LetterSpacing)
 	spaceWidth := c.measureText(
 		StringSlice{Text: " ", Base: " "},
 		cfg,
@@ -208,8 +209,10 @@ func (c *Context) measureTextCached(text string, cfg *TextElementConfig) *Measur
 					c.measureTextData,
 				)
 			}
-			if dims.Width > measured.MinWidth {
-				measured.MinWidth = dims.Width
+			// Native text-wrap fix: a word's measure ends with the
+			// spacing after its last character, which a line never ends with.
+			if dims.Width-letterSpacing > measured.MinWidth {
+				measured.MinWidth = dims.Width - letterSpacing
 			}
 			if dims.Height > measuredHeight {
 				measuredHeight = dims.Height
@@ -254,14 +257,16 @@ func (c *Context) measureTextCached(text string, cfg *TextElementConfig) *Measur
 		if dims.Height > measuredHeight {
 			measuredHeight = dims.Height
 		}
-		if dims.Width > measured.MinWidth {
-			measured.MinWidth = dims.Width
+		if dims.Width-letterSpacing > measured.MinWidth {
+			measured.MinWidth = dims.Width - letterSpacing
 		}
 	}
 	if lineWidth > measuredWidth {
 		measuredWidth = lineWidth
 	}
-	measuredWidth -= float32(cfg.LetterSpacing)
+	// Native text-wrap fix: a text with nothing measured has no
+	// trailing spacing to take off.
+	measuredWidth = max(measuredWidth-letterSpacing, 0)
 
 	measured.MeasuredWordsStartIndex = tempWord.Next
 	measured.UnwrappedDimensions.Width = measuredWidth

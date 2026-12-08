@@ -32,10 +32,14 @@ type LayoutConfig struct {
 // TextElementConfig controls text measurement, wrapping, alignment, and render
 // styling.
 type TextElementConfig struct {
-	UserData      any
-	TextColor     Color
-	FontID        uint16
-	FontSize      uint16
+	UserData  any
+	TextColor Color
+	FontID    uint16
+	FontSize  uint16
+	// LetterSpacing is extra room between characters. The measure function
+	// adds it after every character it measures, the last included, as
+	// Clay's raylib and GLES3 renderers do; claygo takes the last one off
+	// each line.
 	LetterSpacing uint16
 	LineHeight    uint16
 	WrapMode      TextWrapMode

@@ -1,0 +1,74 @@
+claygo native fix: text wrapping (oracle/UPSTREAM.md, Native corrections).
+
+Generated with rebase-patch.sh; edit the C work file, not the hunks.
+
+--- a/clay.h
++++ b/clay.h
+@@ -1745,7 +1745,9 @@
+             if (length > 0) {
+                 dimensions = Clay__MeasureText(CLAY__INIT(Clay_StringSlice) {.length = length, .chars = &text->chars[start], .baseChars = text->chars}, config, context->measureTextUserData);
+             }
+-            measured->minWidth = CLAY__MAX(dimensions.width, measured->minWidth);
++            // claygo native fix: text wrapping. A word's measure ends with the
++            // spacing after its last character, which a line never ends with.
++            measured->minWidth = CLAY__MAX(dimensions.width - config->letterSpacing, measured->minWidth);
+             measuredHeight = CLAY__MAX(measuredHeight, dimensions.height);
+             if (current == ' ') {
+                 dimensions.width += spaceWidth;
+@@ -1771,9 +1773,12 @@
+         Clay__AddMeasuredWord(CLAY__INIT(Clay__MeasuredWord) { .startOffset = start, .length = end - start, .width = dimensions.width, .next = -1 }, previousWord);
+         lineWidth += dimensions.width;
+         measuredHeight = CLAY__MAX(measuredHeight, dimensions.height);
+-        measured->minWidth = CLAY__MAX(dimensions.width, measured->minWidth);
++        // claygo native fix: text wrapping.
++        measured->minWidth = CLAY__MAX(dimensions.width - config->letterSpacing, measured->minWidth);
+     }
+-    measuredWidth = CLAY__MAX(lineWidth, measuredWidth) - config->letterSpacing;
++    // claygo native fix: text wrapping. A text with nothing measured has no
++    // trailing spacing to take off.
++    measuredWidth = CLAY__MAX(CLAY__MAX(lineWidth, measuredWidth) - config->letterSpacing, 0);
+ 
+     measured->measuredWordsStartIndex = tempWord.next;
+     measured->unwrappedDimensions.width = measuredWidth;
+@@ -2625,18 +2630,25 @@
+                 break;
+             }
+             Clay__MeasuredWord *measuredWord = Clay__MeasuredWordArray_Get(&context->measuredWords, wordIndex);
++            // claygo native fix: text wrapping. A line drops the spacing after
++            // its last character, so whether a word fits is decided without it.
+             // Only word on the line is too large, just render it anyway
+-            if (lineLengthChars == 0 && lineWidth + measuredWord->width > containerElement->dimensions.width) {
+-                Clay__WrappedTextLineArray_Add(&context->wrappedTextLines, CLAY__INIT(Clay__WrappedTextLine) { { measuredWord->width, lineHeight }, { .length = measuredWord->length, .chars = &textElementData->text.chars[measuredWord->startOffset] } });
++            if (lineLengthChars == 0 && lineWidth + measuredWord->width - containerElement->textConfig.letterSpacing > containerElement->dimensions.width) {
++                // claygo native fix: text wrapping. Every line, as the whole
++                // text unwrapped, drops the spacing after its last character.
++                Clay__WrappedTextLineArray_Add(&context->wrappedTextLines, CLAY__INIT(Clay__WrappedTextLine) { { measuredWord->width - containerElement->textConfig.letterSpacing, lineHeight }, { .length = measuredWord->length, .chars = &textElementData->text.chars[measuredWord->startOffset] } });
+                 textElementData->wrappedLines.length++;
+                 wordIndex = measuredWord->next;
+                 lineStartOffset = measuredWord->startOffset + measuredWord->length;
+             }
+             // measuredWord->length == 0 means a newline character
+-            else if (measuredWord->length == 0 || lineWidth + measuredWord->width > containerElement->dimensions.width) {
++            else if (measuredWord->length == 0 || lineWidth + measuredWord->width - containerElement->textConfig.letterSpacing > containerElement->dimensions.width) {
+                 // Wrapped text lines list has overflowed, just render out the line
+-                bool finalCharIsSpace = textElementData->text.chars[CLAY__MAX(lineStartOffset + lineLengthChars - 1, 0)] == ' ';
+-                Clay__WrappedTextLineArray_Add(&context->wrappedTextLines, CLAY__INIT(Clay__WrappedTextLine) { { lineWidth + (finalCharIsSpace ? -spaceWidth : 0), lineHeight }, { .length = lineLengthChars + (finalCharIsSpace ? -1 : 0), .chars = &textElementData->text.chars[lineStartOffset] } });
++                // claygo native fix: text wrapping. An empty line has no final
++                // character to trim.
++                bool finalCharIsSpace = lineLengthChars > 0 && textElementData->text.chars[lineStartOffset + lineLengthChars - 1] == ' ';
++                // claygo native fix: text wrapping.
++                Clay__WrappedTextLineArray_Add(&context->wrappedTextLines, CLAY__INIT(Clay__WrappedTextLine) { { lineWidth + (finalCharIsSpace ? -spaceWidth : 0) - (lineLengthChars > 0 ? containerElement->textConfig.letterSpacing : 0), lineHeight }, { .length = lineLengthChars + (finalCharIsSpace ? -1 : 0), .chars = &textElementData->text.chars[lineStartOffset] } });
+                 textElementData->wrappedLines.length++;
+                 if (lineLengthChars == 0 || measuredWord->length == 0) {
+                     wordIndex = measuredWord->next;
+@@ -2645,7 +2657,9 @@
+                 lineLengthChars = 0;
+                 lineStartOffset = measuredWord->startOffset;
+             } else {
+-                lineWidth += measuredWord->width + containerElement->textConfig.letterSpacing;
++                // claygo native fix: text wrapping. The measure function adds the
++                // spacing after every character, so a word adds no more.
++                lineWidth += measuredWord->width;
+                 lineLengthChars += measuredWord->length;
+                 wordIndex = measuredWord->next;
+             }

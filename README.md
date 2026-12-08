@@ -102,6 +102,11 @@ ctx.SetMeasureTextFunction(func(s claygo.StringSlice, cfg *claygo.TextElementCon
 }, nil)
 ```
 
+When `cfg.LetterSpacing` is set, add it after every character you measure,
+the last included, as Clay's raylib and GLES3 renderers do. claygo takes
+the last one off each line, so a line is as wide as its text drawn with
+spacing between its characters.
+
 If no measure function is installed, text leaves measure as 0×0 and the
 `ErrorHandler` fires `ErrorTypeTextMeasurementFunctionNotProvided` once.
 Call `ctx.ResetMeasureTextCache()` after changing font metrics, DPI, or any
@@ -374,8 +379,8 @@ the concepts; for the Go API, run `go doc github.com/befabri/claygo`.
 
 The port tracks the commit recorded in [CLAY_VERSION](oracle/CLAY_VERSION).
 Shared test scenes compare its output with the original C library. claygo also
-includes [clipping fixes](oracle/UPSTREAM.md#native-corrections) that apply by
-default, independently of the optional extensions above.
+includes [clipping and text-wrapping fixes](oracle/UPSTREAM.md#native-corrections)
+that apply by default, independently of the optional extensions above.
 
 For instructions on updating the C reference or adding test scenes, see
 [Tracking upstream Clay](oracle/UPSTREAM.md). To add an extension, follow the

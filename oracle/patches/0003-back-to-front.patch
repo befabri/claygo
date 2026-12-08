@@ -24,7 +24,7 @@ re-diffs it with current line numbers and context. See oracle/UPSTREAM.md
  } Clay_LayoutDirection;
  
  // Controls the alignment along the x axis (horizontal) of child elements.
-@@ -1828,6 +1830,8 @@
+@@ -1833,6 +1835,8 @@
  
  // claygo extension: child wrap: called from Clay__CloseElement, defined in patches/child-wrap.h (included below).
  void Clay__WrapCloseElement(Clay_Context *context, Clay_LayoutElement *openLayoutElement);
@@ -33,7 +33,7 @@ re-diffs it with current line numbers and context. See oracle/UPSTREAM.md
  
  Clay_LayoutElementHashMapItem* Clay__AddHashMapItem(Clay_ElementId elementId, Clay_LayoutElement* layoutElement) {
      Clay_Context* context = Clay_GetCurrentContext();
-@@ -1936,6 +1940,7 @@
+@@ -1941,6 +1945,7 @@
  
      // Attach children to the current open element
      openLayoutElement->children.elements = &context->layoutElementChildren.internalArray[context->layoutElementChildren.length];
@@ -41,7 +41,7 @@ re-diffs it with current line numbers and context. See oracle/UPSTREAM.md
      if (layoutConfig->layoutDirection == CLAY_LEFT_TO_RIGHT) {
          openLayoutElement->dimensions.width = leftRightPadding;
          openLayoutElement->minDimensions.width = leftRightPadding;
-@@ -2171,6 +2176,7 @@
+@@ -2176,6 +2181,7 @@
      Clay_Context* context = Clay_GetCurrentContext();
      Clay_LayoutElement *openLayoutElement = Clay__GetOpenLayoutElement();
      openLayoutElement->config = *declaration;
@@ -49,7 +49,7 @@ re-diffs it with current line numbers and context. See oracle/UPSTREAM.md
      Clay__ClipCopyScopes(openLayoutElement); // claygo extension: clip scopes
      if ((declaration->layout.sizing.width.type == CLAY__SIZING_TYPE_PERCENT && declaration->layout.sizing.width.size.percent > 1) || (declaration->layout.sizing.height.type == CLAY__SIZING_TYPE_PERCENT && declaration->layout.sizing.height.size.percent > 1)) {
          context->errorHandler.errorHandlerFunction(CLAY__INIT(Clay_ErrorData) {
-@@ -2344,6 +2350,7 @@
+@@ -2349,6 +2355,7 @@
  }
  
  #include "patches/child-wrap.h" // claygo extension: child wrap: the helpers the tagged hooks call.
@@ -57,7 +57,7 @@ re-diffs it with current line numbers and context. See oracle/UPSTREAM.md
  
  // Writes out the location of text elements to layout elements buffer 1
  void Clay__SizeContainersAlongAxis(bool xAxis, float deltaTime, Clay__int32_tArray* textElementsOut, Clay__int32_tArray* aspectRatioElementsOut) {
-@@ -2754,6 +2761,7 @@
+@@ -2768,6 +2775,7 @@
          // DFS node has been visited, this is on the way back up to the root
          Clay_LayoutConfig *layoutConfig = &currentElement->config.layout;
          if (layoutConfig->wrapChildren && layoutConfig->layoutDirection == CLAY_LEFT_TO_RIGHT && currentElement->wrapLines.length > 0) { Clay__WrapUpdateCrossContent(context, currentElement, false, true); continue; } // claygo extension: child wrap
@@ -65,7 +65,7 @@ re-diffs it with current line numbers and context. See oracle/UPSTREAM.md
          if (layoutConfig->layoutDirection == CLAY_LEFT_TO_RIGHT) {
              // Resize any parent containers that have grown in height along their non layout axis
              for (int32_t j = 0; j < currentElement->children.length; ++j) {
-@@ -2923,6 +2931,7 @@
+@@ -2937,6 +2945,7 @@
                              float halfWidth = borderConfig->width.betweenChildren / 2;
                              Clay_Vector2 borderOffset = { (float)layoutConfig->padding.left - halfGap, (float)layoutConfig->padding.top - halfGap };
                              if (layoutConfig->wrapChildren && currentElement->wrapLines.length > 0) { Clay__WrapEmitDividers(context, currentElement, currentElementBoundingBox, scrollOffset); } else // claygo extension: child wrap
@@ -73,7 +73,7 @@ re-diffs it with current line numbers and context. See oracle/UPSTREAM.md
                              if (layoutConfig->layoutDirection == CLAY_LEFT_TO_RIGHT) {
                                  for (int32_t i = 0; i < currentElement->children.length; ++i) {
                                      Clay_LayoutElement *childElement = Clay_LayoutElementArray_Get(&context->layoutElements, currentElement->children.elements[i]);
-@@ -3172,6 +3181,7 @@
+@@ -3186,6 +3195,7 @@
              if (currentElement->isTextElement) continue;
  
              if (layoutConfig->wrapChildren && currentElement->wrapLines.length > 0) { Clay__WrapPositionChildren(context, &dfsBuffer, currentElement, currentElementBoundingBox, scrollOffset, scrollContainerData); continue; } // claygo extension: child wrap

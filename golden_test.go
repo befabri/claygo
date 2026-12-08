@@ -23,11 +23,7 @@ var goldenViewport = Dimensions{Width: 1280, Height: 720}
 func deterministicMeasureText(text StringSlice, cfg *TextElementConfig, _ any) Dimensions {
 	charW := float32(int(float32(cfg.FontSize) * 0.55))
 	chars := len(text.Text)
-	gaps := float32(0)
-	if chars > 0 {
-		gaps = float32(chars - 1)
-	}
-	w := float32(chars)*charW + gaps*float32(cfg.LetterSpacing)
+	w := float32(chars) * (charW + float32(cfg.LetterSpacing))
 	var h float32
 	if cfg.LineHeight > 0 {
 		h = float32(cfg.LineHeight)

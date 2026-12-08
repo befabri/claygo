@@ -433,6 +433,7 @@ var nativeScenes = map[string]func(*Context) RenderCommandArray{
 	"native_clip_offscreen":     sceneNativeClipOffscreen,
 	"native_clip_exit":          sceneNativeClipExit,
 	"native_clip_culled":        sceneNativeClipCulled,
+	"native_text_wrap":          sceneNativeTextWrap,
 }
 
 func sceneNativeClipCulled(c *Context) RenderCommandArray {
