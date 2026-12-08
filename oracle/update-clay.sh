@@ -90,9 +90,11 @@ update-clay: clay.h was re-vendored and CLAY_VERSION updated, but an extension
 patch under oracle/patches/ no longer applies: upstream changed code the
 extension patches. Goldens were NOT regenerated.
 
-Rebase it: `make -C oracle rebase-patch`, resolve clay_ext.h.work (rejected
-hunks are in clay_ext.h.work.rej), `make -C oracle refresh-patch`, then
-`make -C oracle regenerate` and `go test ./...` (oracle/UPSTREAM.md, "Extensions").
+Rebase it: `make -C oracle rebase-patch P=patches/NNNN-name.patch`, resolve
+clay_ext.h.work (rejected hunks are in clay_ext.h.work.rej),
+`make -C oracle refresh-patch P=patches/NNNN-name.patch`, then
+`make -C oracle regenerate` and `go test ./...` (oracle/UPSTREAM.md,
+"Editing patches").
 MSG
     exit 1
 fi
