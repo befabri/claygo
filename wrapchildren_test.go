@@ -406,7 +406,7 @@ func TestWrapIdentityProperty(t *testing.T) {
 	}
 }
 
-// TestWrapEqualWidthGrid builds clayshell's fourteen-chip strip the hand-rolled
+// TestWrapEqualWidthGrid builds a fourteen-chip strip the hand-rolled
 // way (rows of a computed column count) and with WrapChildren, and compares
 // the chips' bounding boxes.
 func TestWrapEqualWidthGrid(t *testing.T) {
