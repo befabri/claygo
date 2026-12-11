@@ -149,6 +149,11 @@ func toGoldenCommand(cmd *RenderCommand) goldenCommand {
 		r := cornerArr(cmd.RenderData.Image.CornerRadius)
 		out.BackgroundColor = &c
 		out.CornerRadius = &r
+	case RenderCommandTypeCustom:
+		c := colorArr(cmd.RenderData.Custom.BackgroundColor)
+		r := cornerArr(cmd.RenderData.Custom.CornerRadius)
+		out.BackgroundColor = &c
+		out.CornerRadius = &r
 	case RenderCommandTypeScissorStart, RenderCommandTypeScissorEnd:
 		h := cmd.RenderData.Clip.Horizontal
 		v := cmd.RenderData.Clip.Vertical
@@ -193,9 +198,19 @@ func cornerArr(c CornerRadius) [4]float32 {
 	return [4]float32{c.TopLeft, c.TopRight, c.BottomLeft, c.BottomRight}
 }
 
+// nativeGoldenSuffix marks the output the native baseline gives for an
+// upstream scene that a native correction changes. The scene's own golden
+// stays verbatim Clay's.
+const nativeGoldenSuffix = ".native"
+
+// loadGolden reads the golden the Go port has to reproduce for a scene: the
+// native baseline's where a correction changes an upstream scene, otherwise
+// the scene's own.
 func loadGolden(name string) (goldenArray, error) {
-	path := filepath.Join("testdata", name+".golden.json")
-	data, err := os.ReadFile(path)
+	data, err := os.ReadFile(filepath.Join("testdata", name+nativeGoldenSuffix+".golden.json"))
+	if os.IsNotExist(err) {
+		data, err = os.ReadFile(filepath.Join("testdata", name+".golden.json"))
+	}
 	if err != nil {
 		return goldenArray{}, err
 	}

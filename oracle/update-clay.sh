@@ -18,6 +18,8 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 DEST="$HERE/clay.h"
 VERSION_FILE="$HERE/CLAY_VERSION"
 
+command -v git >/dev/null 2>&1 || { echo "error: git is required, to record the blob id of clay.h" >&2; exit 1; }
+
 # Stage the new header in a temp file and only move it into place once it has
 # been validated, so a failed fetch/copy can never clobber the good clay.h.
 tmp="$(mktemp)"
@@ -41,7 +43,6 @@ else
     #     pin is precise even when <ref> is a moving branch ---
     ref="${1:-}"
     [ -n "$ref" ] || { echo "usage: $0 <ref>   (or: CLAY_SRC=/path/to/clay $0)" >&2; exit 2; }
-    command -v git  >/dev/null 2>&1 || { echo "error: git is required for remote mode"  >&2; exit 1; }
     command -v curl >/dev/null 2>&1 || { echo "error: curl is required for remote mode" >&2; exit 1; }
 
     refs="$(git ls-remote "$REPO_URL" "$ref" "$ref^{}" 2>/dev/null || true)"
@@ -63,8 +64,11 @@ grep -q "zlib" "$tmp" || { echo "error: vendored clay.h has no zlib license noti
 mv "$tmp" "$DEST"
 
 # claygo extensions live in patches/*.patch on top of the verbatim header; the
-# applied list is part of the provenance.
-patches="$(cd "$HERE/patches" 2>/dev/null && ls *.patch 2>/dev/null | tr '\n' ' ' | sed 's/ *$//' || true)"
+# applied list is part of the provenance, in the byte order the Makefile
+# applies it in. `make verify` checks the list and the blob id, which in a
+# SHA-1 repository is the one upstream's tree has for clay.h at that commit.
+patches="$(cd "$HERE/patches" 2>/dev/null && LC_ALL=C ls *.patch 2>/dev/null | tr '\n' ' ' | sed 's/ *$//' || true)"
+blob="$(git hash-object "$DEST")"
 
 cat > "$VERSION_FILE" <<EOF
 # Provenance of oracle/clay.h — DO NOT EDIT BY HAND.
@@ -73,6 +77,7 @@ upstream:    $REPO_URL
 ref:         $ref
 commit:      $sha
 commit-date: $cdate
+blob:        $blob
 license:     zlib/libpng (notice retained in clay.h and ../LICENSE.md)
 patches:     ${patches:-(none)}
 EOF

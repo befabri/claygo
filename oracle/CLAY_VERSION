@@ -4,5 +4,6 @@ upstream:    https://github.com/nicbarker/clay
 ref:         e6cc36941ab2af5d81107617039d6f527a1c660b
 commit:      e6cc36941ab2af5d81107617039d6f527a1c660b
 commit-date: 2026-05-24T15:43:58Z (fetched)
+blob:        7d9cf4cc7a918d1bdd766867c180851c949a3310
 license:     zlib/libpng (notice retained in clay.h and ../LICENSE.md)
-patches:     0000-native-clipping.patch 0000-native-text-wrap.patch 0001-child-wrap.patch 0002-clip-scopes.patch 0003-back-to-front.patch
+patches:     0000-native-background.patch 0000-native-clipping.patch 0000-native-text-wrap.patch 0001-child-wrap.patch 0002-clip-scopes.patch 0003-back-to-front.patch

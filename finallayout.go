@@ -491,7 +491,8 @@ func (c *Context) emitTreeRoot(treeRoot *layoutElementTreeRoot) {
 
 		// Order of downward emission matches Clay__CalculateFinalLayout
 		// (oracle/clay.h ~line 3010-3083): OVERLAY_COLOR_START → IMAGE →
-		// CUSTOM → SCISSOR_START → RECTANGLE.
+		// CUSTOM → SCISSOR_START → RECTANGLE, the last only without an image
+		// or custom payload.
 
 		if cur.Config.OverlayColor.A > 0 {
 			c.emitCommand(RenderCommand{
@@ -544,11 +545,9 @@ func (c *Context) emitTreeRoot(treeRoot *layoutElementTreeRoot) {
 
 		c.beginOwnedClip(cur, bbox, treeZ)
 
-		// Background rectangle. Matches C: emitted whenever
-		// BackgroundColor.A > 0, regardless of image/custom/clip — those
-		// emit their own commands before this and the renderer composites
-		// them in declaration order.
-		if cur.Config.BackgroundColor.A > 0 {
+		// Native correction: an image or custom element passes its background
+		// in that command; a rectangle here would be drawn over it.
+		if cur.Config.BackgroundColor.A > 0 && cur.Config.Image.ImageData == nil && cur.Config.Custom.CustomData == nil {
 			c.emitCommand(RenderCommand{
 				BoundingBox: bbox,
 				RenderData: RenderData{

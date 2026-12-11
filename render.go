@@ -16,14 +16,19 @@ type RectangleRenderData struct {
 	CornerRadius    CornerRadius
 }
 
-// ImageRenderData is the payload for RenderCommandTypeImage.
+// ImageRenderData is the payload for RenderCommandTypeImage. BackgroundColor
+// is the element's background: an image element draws no rectangle for it,
+// and the renderer decides whether it tints the image or fills behind it.
 type ImageRenderData struct {
 	BackgroundColor Color
 	CornerRadius    CornerRadius
 	ImageData       any
 }
 
-// CustomRenderData is the payload for RenderCommandTypeCustom.
+// CustomRenderData is the payload for RenderCommandTypeCustom. BackgroundColor
+// is the element's background: a custom element draws no rectangle for it.
+// An element with image data as well comes first as an IMAGE command with
+// the same ID and color, so the background is drawn once.
 type CustomRenderData struct {
 	BackgroundColor Color
 	CornerRadius    CornerRadius

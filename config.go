@@ -52,7 +52,10 @@ type AspectRatioElementConfig struct {
 }
 
 // ImageElementConfig carries an opaque image handle through to render
-// commands.
+// commands. An element whose ImageData is not nil draws an IMAGE command and
+// no rectangle for its background. Only the nil interface counts as nil: a
+// typed nil pointer, such as a (*Texture)(nil) that is still loading, is
+// data.
 type ImageElementConfig struct {
 	ImageData any
 }
@@ -79,7 +82,9 @@ type FloatingElementConfig struct {
 }
 
 // CustomElementConfig carries an opaque user pointer through to CUSTOM render
-// commands.
+// commands. An element whose CustomData is not nil draws a CUSTOM command
+// and no rectangle for its background. Only the nil interface counts as nil:
+// a typed nil pointer is data.
 type CustomElementConfig struct {
 	CustomData any
 }

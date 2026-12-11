@@ -434,6 +434,9 @@ var nativeScenes = map[string]func(*Context) RenderCommandArray{
 	"native_clip_exit":          sceneNativeClipExit,
 	"native_clip_culled":        sceneNativeClipCulled,
 	"native_text_wrap":          sceneNativeTextWrap,
+
+	"native_background_payload":    sceneNativeBackgroundPayload,
+	"native_background_transition": sceneNativeBackgroundTransition,
 }
 
 func sceneNativeClipCulled(c *Context) RenderCommandArray {

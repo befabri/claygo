@@ -6,7 +6,7 @@ tests compare their output with those files, known as goldens.
 
 Use this guide when updating Clay, adding a test scene, or changing a C patch.
 The original [clay.h](clay.h) stays untouched; [CLAY_VERSION](CLAY_VERSION)
-records its upstream commit and our patches.
+records its upstream commit, its Git blob id and our patches.
 
 ## Running the checks
 
@@ -18,7 +18,7 @@ make -C oracle
 go test ./...
 ```
 
-The build produces three programs so we can check fixes and extensions
+The build produces four programs so we can check fixes and extensions
 separately:
 
 | Program | Includes | Test scenes |
@@ -26,6 +26,7 @@ separately:
 | `oracle-upstream` | Original upstream code | Upstream behavior |
 | `oracle-native` | Upstream code with our native fixes | Upstream behavior and fixes |
 | `oracle` | All fixes and extensions | All scenes |
+| `oracle-unpatched` | Original upstream code | Upstream behavior and fixes, to show each fix scene needs its fix |
 
 To run a single scene, use its name from the list:
 
@@ -40,11 +41,35 @@ For a clean rebuild and a check against the committed goldens, run:
 make -C oracle verify
 ```
 
-This regenerates the expected files and fails if they differ from what is
-committed. It also checks that adding extensions leaves the upstream and
-native correction scenes unchanged, both with `ClipScopes` unset and with its
-entries disabled. These comparisons cover the test scenes, not every possible
-layout.
+It first checks that `clay.h` is the file `CLAY_VERSION` records, by its blob
+id, and that the patches recorded there are the ones under `patches/`. It
+then regenerates the expected files and fails if they differ from what is
+committed. After that it checks, scene by scene:
+
+- The original code reproduces every upstream golden.
+- Our native fixes change only the upstream scenes listed in
+  [CORRECTED_SCENES](CORRECTED_SCENES), and still change each of those (see
+  [Upstream scenes a fix changes](#upstream-scenes-a-fix-changes)). Each
+  changes through the patch listed for it: built without that patch, the
+  scene comes out as upstream has it.
+- Every `native_` scene comes out differently or fails its own assertions,
+  both on the original code and without the one patch the Makefile's
+  `NATIVE_SCENES` gives it. The few that hold a fix to the upstream result,
+  named in `NATIVE_GUARDS`, must come out the same. A scene that stops on an
+  engine error fails the check; it does not count as different.
+- Adding extensions leaves the upstream and native scenes as the native fixes
+  have them, with `ClipScopes` unset and with its entries disabled.
+
+For the checks on single patches, `verify` also builds one
+`oracle-without-<patch>` for each native patch: the scenes of `oracle-native`
+on the native fixes short of that one.
+
+These comparisons cover the test scenes, not every possible layout. Two
+things about the upstream scenes they cannot tell: that a scene's input was
+edited together with its golden, and that a scene was deleted outright, with
+its C and Go entries, its goldens and its line in `CORRECTED_SCENES`. Only
+the history shows either, so that much is left to review: read the diff of
+[main.c](main.c).
 
 A scene must finish without engine errors. The oracle stops at the first error
 before writing JSON, and the Go checks also reject unexpected error output.
@@ -89,9 +114,27 @@ Write the layout in both C and Go, using the same scene name:
 
 In `main.c`, put native scenes inside the existing native guard and extension
 scenes inside the extension guard. This keeps them in the appropriate builds.
+A `native_` scene's name starts with the prefix the Makefile's `NATIVE_SCENES`
+gives its patch; a new fix adds its prefix there.
 Regeneration uses the matching program for each kind of scene; never edit a
 golden by hand. The tests check that the C scenes, Go scenes, and golden files
 have matching names.
+
+### Upstream scenes a fix changes
+
+An upstream scene and its golden record what the original code does. When a
+native fix changes that output, leave both alone:
+
+1. Add the scene and the patch that changes it to
+   [CORRECTED_SCENES](CORRECTED_SCENES).
+2. Run `make -C oracle regenerate`. It keeps `<scene>.golden.json` from the
+   original code and writes `<scene>.native.golden.json` from `oracle-native`.
+
+The Go port, `oracle-native` and `oracle` are compared with the native golden
+where one exists. `make verify` fails when an unlisted upstream scene
+changes, and when a listed one stops changing; the second is how an upstream
+fix shows up after an update, and the cue to drop the line, the native
+golden, and the matching change in the patch.
 
 Keep scenes within both implementations' capacity limits. The pinned C version
 has 100 scroll-container slots, and clipping containers use these slots too.
@@ -129,7 +172,9 @@ your edited C file. Normal builds require exact patch context (`--fuzz=0`).
 
 Native corrections are fixes to existing Clay behavior. They apply by default,
 including when `ClipScopes` is unset. Their `*-native-*.patch` files are applied
-before extension patches and must build without any extension code.
+before extension patches and must build without any extension code. Each must
+also apply without the others, which is how `make verify` tells which fix a
+scene needs.
 
 ### Clipping
 
@@ -187,6 +232,53 @@ reference. [textwrap_test.go](../textwrap_test.go) holds the
 `native_text_wrap` scene, checks each line against its text measured alone,
 and pins where the lines break, how wide the boxes are, and where centred
 lines sit.
+
+### Image and custom backgrounds
+
+Clay documents that `backgroundColor` generates a RECTANGLE "if no other
+config is specified, otherwise it will be passed as a property to IMAGE or
+CUSTOM render commands", and its README promises a single IMAGE command for
+an image element. Releases up to v0.14 did that. Since the transition API
+([nicbarker/clay#579](https://github.com/nicbarker/clay/pull/579)) the code
+emits the IMAGE and CUSTOM commands and then a RECTANGLE as well, so a
+renderer that draws in order paints the background over the image or the
+custom drawing. The correction follows the documented contract and changes
+these cases:
+
+- An element with image data, custom data, or both emits no RECTANGLE for
+  its background. The color and the corner radius stay in the IMAGE and
+  CUSTOM commands; whether the color tints the image, fills behind it or is
+  ignored is the renderer's choice, as it was.
+- The rule follows the data, not the color. An element whose image or
+  custom data is nil is a plain element and keeps its RECTANGLE, so a
+  placeholder color shows until an image arrives. In Go only the nil
+  interface is nil: a typed nil pointer is data, here as for the IMAGE and
+  CUSTOM commands themselves.
+- A background color transition on such an element moves the color the
+  IMAGE or CUSTOM command carries. No RECTANGLE appears at any point of it,
+  including when the alpha rises from zero.
+- An exit clone keeps its element's image or custom data, and stays without
+  a RECTANGLE while it leaves.
+- The rest of the element's commands and their order are unchanged:
+  OVERLAY_COLOR_START, IMAGE, CUSTOM, SCISSOR_START, the children, BORDER,
+  OVERLAY_COLOR_END, SCISSOR_END. Dividers between children are still
+  RECTANGLE commands in the border's color.
+- The debug inspector reads declarations, so it still lists the background
+  of an image element. Its own panel has no image or custom element with a
+  background; upstream's image preview has none.
+
+A renderer that relied on the rectangle, to show a color behind an image
+that does not cover its box, draws `RenderData.Image.BackgroundColor` itself.
+
+The implementation is the background rectangle's condition in
+[finallayout.go](../finallayout.go), with
+[0000-native-background.patch](patches/0000-native-background.patch) as the
+C reference. [native_background_test.go](../native_background_test.go) holds
+the `native_background_*` scenes and pins the cases above. The upstream
+scenes `image_basic` and `image_full_stack` set a background on an image, so
+the fix changes them: they are listed in
+[CORRECTED_SCENES](CORRECTED_SCENES), their goldens still show the original
+IMAGE followed by a RECTANGLE, and their native goldens show the IMAGE alone.
 
 When upstream fixes one of these cases, port its implementation. Remove our
 matching patch changes once the regression also passes against original Clay.

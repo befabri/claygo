@@ -29,7 +29,7 @@ import (
 // The Go and golden-file check is mandatory; the oracle-binary checks are
 // best-effort and are skipped if the binaries have not been compiled.
 func TestSceneParity(t *testing.T) {
-	goldenNames := listGoldenFiles(t)
+	goldenNames, _ := listGoldenFiles(t)
 	upstreamNames := append(keys(goldenScenes), transitionKeys(goldenTransitionScenes)...)
 	nativeNames := append(slices.Clone(upstreamNames), transitionKeys(nativeScenes)...)
 	sceneNames := append(slices.Clone(nativeNames), extensionKeys(extensionScenes)...)
@@ -112,8 +112,10 @@ func TestOracleEngineErrorsAreFatal(t *testing.T) {
 			var stderr bytes.Buffer
 			cmd.Stderr = &stderr
 			out, err := cmd.Output()
-			if _, exited := err.(*exec.ExitError); !exited || !strings.Contains(stderr.String(), "[clay error]") {
-				t.Fatalf("capacity failure did not fail the oracle: %v\n%s", err, stderr.String())
+			// Status 1 is left to a scene's own assertions, which verify
+			// counts as output that differs.
+			if exit, exited := err.(*exec.ExitError); !exited || exit.ExitCode() != 3 || !strings.Contains(stderr.String(), "[clay error]") {
+				t.Fatalf("capacity failure did not fail the oracle as an engine error: %v\n%s", err, stderr.String())
 			}
 			if len(out) != 0 {
 				t.Fatal("failed oracle emitted render JSON that could be mistaken for a golden")
@@ -128,7 +130,7 @@ func oracleList(t *testing.T, binary string) ([]string, bool) {
 	t.Helper()
 	path := filepath.Join("oracle", binary)
 	if _, err := os.Stat(path); err != nil {
-		// A missing binary is fine on a developer machine, but CI builds all three
+		// A missing binary is fine on a developer machine, but CI builds them all
 		// before running go test (see .github/workflows/ci.yml); skipping
 		// there would let a scene dropped from main.c hide behind its stale
 		// golden, since regenerate never deletes files.
@@ -147,19 +149,87 @@ func oracleList(t *testing.T, binary string) ([]string, bool) {
 	return names, true
 }
 
-func listGoldenFiles(t *testing.T) []string {
+// listGoldenFiles returns the scenes that have a golden, and separately the
+// upstream scenes that also have a native golden.
+func listGoldenFiles(t *testing.T) (scenes, corrected []string) {
 	t.Helper()
 	matches, err := filepath.Glob(filepath.Join("testdata", "*.golden.json"))
 	if err != nil {
 		t.Fatalf("glob goldens: %v", err)
 	}
-	out := make([]string, 0, len(matches))
 	for _, m := range matches {
-		base := filepath.Base(m)
-		name := strings.TrimSuffix(base, ".golden.json")
-		out = append(out, name)
+		name := strings.TrimSuffix(filepath.Base(m), ".golden.json")
+		if scene, found := strings.CutSuffix(name, nativeGoldenSuffix); found {
+			corrected = append(corrected, scene)
+		} else {
+			scenes = append(scenes, name)
+		}
 	}
-	return out
+	return scenes, corrected
+}
+
+// correctedScenes reads oracle/CORRECTED_SCENES by the rule the Makefile's
+// awk program follows: fields are split at spaces and tabs, a line whose
+// first field starts with # is a comment, every other line is a scene and
+// its patch, and no scene is listed twice.
+func correctedScenes(t *testing.T) (scenes []string, patches map[string]string) {
+	t.Helper()
+	list, err := os.ReadFile(filepath.Join("oracle", "CORRECTED_SCENES"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	patches = map[string]string{}
+	for line := range strings.SplitSeq(string(list), "\n") {
+		fields := strings.FieldsFunc(line, func(r rune) bool { return r == ' ' || r == '\t' })
+		if len(fields) == 0 || strings.HasPrefix(fields[0], "#") {
+			continue
+		}
+		if len(fields) != 2 {
+			t.Fatalf("malformed line %q: want a scene and its patch", line)
+		}
+		if _, listed := patches[fields[0]]; listed {
+			t.Fatalf("%s is listed twice", fields[0])
+		}
+		scenes = append(scenes, fields[0])
+		patches[fields[0]] = fields[1]
+	}
+	return scenes, patches
+}
+
+// TestCorrectedScenes checks oracle/CORRECTED_SCENES against the goldens: an
+// upstream scene has a native golden exactly when the list names it, the
+// two goldens differ, and the patch named for it is a native one. That the
+// scene changes through that patch takes a build without it, which
+// make -C oracle verify does.
+func TestCorrectedScenes(t *testing.T) {
+	upstream := setOf(append(keys(goldenScenes), transitionKeys(goldenTransitionScenes)...))
+	nativePatches, err := filepath.Glob(filepath.Join("oracle", "patches", "*-native-*.patch"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	listed, patches := correctedScenes(t)
+	for _, scene := range listed {
+		if !upstream[scene] {
+			t.Errorf("%s is listed but is not an upstream scene", scene)
+		}
+		if patch := patches[scene]; !slices.Contains(nativePatches, filepath.Join("oracle", patch)) {
+			t.Errorf("%s names %s, which is not a native patch", scene, patch)
+		}
+		verbatim, err := os.ReadFile(filepath.Join("testdata", scene+".golden.json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		native, err := os.ReadFile(filepath.Join("testdata", scene+nativeGoldenSuffix+".golden.json"))
+		if err != nil {
+			t.Errorf("%s is listed but has no native golden: %v", scene, err)
+		} else if bytes.Equal(verbatim, native) {
+			t.Errorf("%s has a native golden equal to its upstream golden", scene)
+		}
+	}
+	_, corrected := listGoldenFiles(t)
+	slices.Sort(listed)
+	slices.Sort(corrected)
+	checkParity(t, "oracle/CORRECTED_SCENES", listed, "native goldens", corrected)
 }
 
 func keys(m map[string]func(*Context)) []string {

@@ -1,0 +1,7 @@
+# Upstream scenes whose output a native correction changes, and the patch
+# that changes each. The scene and its golden stay as verbatim Clay has them;
+# the native baseline's output is in ../testdata/<scene>.native.golden.json.
+# `make verify` fails when an unlisted upstream scene changes, and when a
+# listed one stops changing, which is the sign that upstream fixed it.
+image_basic       patches/0000-native-background.patch
+image_full_stack  patches/0000-native-background.patch

@@ -18,8 +18,11 @@ An extension is accepted when all of the following hold.
    baseline is verbatim Clay plus separately documented native corrections
    (below), compiled without extension fields or code. An unset extension
    must not change that baseline. Every upstream golden still reproduces
-   unchanged. Define the extension's trivial case so it produces exactly the
-   baseline commands, write that identity down, and test it.
+   unchanged from verbatim Clay: an upstream scene's input and golden are
+   never edited to suit a correction or an extension. Where a correction
+   changes an upstream scene, the baseline for that scene is its native
+   golden (section 2). Define the extension's trivial case so it produces
+   exactly the baseline commands, write that identity down, and test it.
 3. **The oracle stays honest.** `oracle/clay.h` remains verbatim upstream.
    The extension gets a C reference implementation under `oracle/patches/`:
    a header of new functions, plain C, plus a small unified diff that splices
@@ -45,15 +48,24 @@ An extension is accepted when all of the following hold.
 
 ## 2. Oracle mechanics
 
-Native fixes are separate changes, not part of an extension. They have their
-own Go implementation, C header and `*-native-*.patch`, named affected cases in
-`oracle/UPSTREAM.md`, and `native_` regression scenes. Native patches sort before
-extension patches and must compile alone. An extension cannot use a native fix
-as an exception to rule 1: it must preserve the corrected baseline when unset.
-The upstream corpus passing is evidence for those scenes, not proof that a
-native correction changes no other input.
+Native fixes are separate changes, not part of an extension. Each has its own
+`*-native-*.patch`, named affected cases in `oracle/UPSTREAM.md`, and
+`native_` regression scenes. A fix of more than a few lines also has its own
+Go file and C header, as clipping does; a smaller one sits inline in the
+ported code and in its patch, as the text-wrap and background fixes do.
+Native patches sort before extension patches, which the Makefile refuses to
+build without, must compile alone, and must each apply without the others.
+An extension cannot use a native fix as an exception to rule 1: it must
+preserve the corrected baseline when unset. The upstream corpus passing is evidence
+for those scenes, not proof that a native correction changes no other input.
 
-The build has three binaries and two generated headers:
+A native fix may change the output of an upstream scene. The scene and its
+golden stay as verbatim Clay has them. `oracle/CORRECTED_SCENES` lists the
+scene with the patch that changes it, and `make regenerate` writes the native
+baseline's output beside the golden as `<scene>.native.golden.json`, which
+the Go port and both patched binaries are then held to.
+
+The build has these binaries and generated headers:
 
 - `clay_native.h` = verbatim `clay.h` + `patches/*-native-*.patch` in name
   order. `oracle-native` uses this header with `-DCLAY_ORACLE_NATIVE` and
@@ -71,19 +83,38 @@ The build has three binaries and two generated headers:
   header with that define. Native scenes are excluded from this build;
   extension scenes and their `SCENES[]` entries are excluded from both
   baseline builds.
+- `oracle-unpatched` is `oracle-native`'s scene list on the verbatim
+  `clay.h`. It exists for one check: a `native_` scene that comes out the
+  same without the native patches does not exercise a correction.
+- `oracle-without-<patch>`, built by `make verify` for each native patch, is
+  the same scene list on `clay_without_<patch>.h`, which is `clay_native.h`
+  short of that patch. It ties a scene
+  to one correction rather than to any of them.
 - `make regenerate` takes upstream goldens from `oracle-upstream`, `native_`
-  goldens from `oracle-native`, and `ext_` goldens from `oracle`. `make verify`
-  cleans, builds all three, regenerates, and fails on changed goldens. It
-  also compares the extended oracle against every upstream and native
-  golden. Its `--disabled-clip-scopes` variant supplies zero-axis entries
+  goldens from `oracle-native`, and `ext_` goldens from `oracle`. It writes
+  a native golden for each upstream scene `oracle-native` changes and removes
+  one that is no longer needed. `make verify` checks that `clay.h` has the
+  blob id `CLAY_VERSION` records and that the patches recorded there are the
+  ones under `patches/`. It then cleans, builds every binary, regenerates,
+  and fails on changed goldens. It checks that `oracle-upstream` reproduces
+  every upstream golden; that `oracle-native` changes exactly the upstream
+  scenes `CORRECTED_SCENES` lists, so an unlisted change fails and so does a
+  listed scene upstream has since fixed; that each listed scene comes out as
+  upstream has it without the patch listed for it; and that every `native_`
+  scene differs, or fails its own assertions, on `oracle-unpatched` and
+  without the patch the Makefile's `NATIVE_SCENES` gives it, bar the
+  `NATIVE_GUARDS`, which hold a correction to the upstream result and must
+  not differ. An engine error in one of those runs is a failure, never a
+  difference. It also compares the extended oracle against every upstream and
+  native baseline. Its `--disabled-clip-scopes` variant supplies zero-axis entries
   through actual configuration copying in every scene declaration and must
   reproduce the same output. C scenes also execute their input assertions.
-- `update-clay.sh` re-vendors `clay.h`, records the applied patches in
-  `CLAY_VERSION`, re-applies them, and stops before regenerating if one no
-  longer applies.
+- `update-clay.sh` re-vendors `clay.h`, records its blob id and the applied
+  patches in `CLAY_VERSION`, re-applies them, and stops before regenerating
+  if one no longer applies.
 - `rebase-patch.sh`, behind `make rebase-patch` and `make refresh-patch`, is
   the only way a patch is edited (below).
-- CI builds all three binaries before `go test` (the parity test refuses to skip
+- CI builds all four binaries before `go test` (the parity test refuses to skip
   its `--list` cross-checks under `CI`) and runs `make -C oracle verify` last.
 
 ### Writing the C

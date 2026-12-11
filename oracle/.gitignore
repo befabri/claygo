@@ -1,7 +1,10 @@
 oracle
 oracle-upstream
 oracle-native
+oracle-unpatched
+oracle-without-*
 clay_native.h
 clay_native.h.*
+clay_without_*
 clay_ext.h
 clay_ext.h.*

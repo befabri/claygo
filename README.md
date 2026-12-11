@@ -213,6 +213,15 @@ of `cmd.RenderData`:
 Every command carries a `BoundingBox`, a `ZIndex`, the element `ID`, and any
 `UserData` you attached.
 
+An element with `Image` or `Custom` data draws no rectangle for its
+`BackgroundColor`. The color arrives in `RenderData.Image` or
+`RenderData.Custom`, and the renderer decides what it means: a tint, a fill
+behind the image, or nothing. "With data" means `ImageData` or `CustomData`
+is not the nil interface; a typed nil pointer counts as data, so leave the
+field unset while an image is loading if its background should show. An
+element with both emits an IMAGE then a CUSTOM command with the same `ID`,
+each carrying the color; draw it once.
+
 `RenderCommandArray.Commands` aliases the context's internal command buffer.
 Copy it if you need to keep commands after the next `EndLayout` or hand them to
 another goroutine.
@@ -379,7 +388,7 @@ the concepts; for the Go API, run `go doc github.com/befabri/claygo`.
 
 The port tracks the commit recorded in [CLAY_VERSION](oracle/CLAY_VERSION).
 Shared test scenes compare its output with the original C library. claygo also
-includes [clipping and text-wrapping fixes](oracle/UPSTREAM.md#native-corrections)
+includes [clipping, text-wrapping and image-background fixes](oracle/UPSTREAM.md#native-corrections)
 that apply by default, independently of the optional extensions above.
 
 For instructions on updating the C reference or adding test scenes, see

@@ -1,0 +1,15 @@
+claygo native fix: image and custom backgrounds (oracle/UPSTREAM.md, Native corrections).
+
+Generated with rebase-patch.sh; edit the C work file, not the hunks.
+
+--- a/clay.h
++++ b/clay.h
+@@ -3070,7 +3070,7 @@
+                         };
+                         Clay__AddRenderCommand(renderCommand);
+                     }
+-                    if (currentElement->config.backgroundColor.a > 0) {
++                    if (currentElement->config.backgroundColor.a > 0 && !currentElement->config.image.imageData && !currentElement->config.custom.customData) { // claygo native fix: background, an image or custom element passes it in that command.
+                         Clay_RenderCommand renderCommand = {
+                             .boundingBox = currentElementBoundingBox,
+                             .renderData = { .rectangle = {

@@ -14,8 +14,13 @@
 #define CLAY_IMPLEMENTATION
 // The default build compiles the extended header (clay.h + patches/, generated
 // by the Makefile) and knows every scene. -DCLAY_ORACLE_UPSTREAM compiles the
-// verbatim clay.h. CLAY_ORACLE_NATIVE includes only native corrections.
-#ifdef CLAY_ORACLE_UPSTREAM
+// verbatim clay.h. CLAY_ORACLE_NATIVE includes only native corrections;
+// adding CLAY_ORACLE_HEADER runs its scene list on another header, the
+// verbatim clay.h or clay_native.h short of one patch, where the native_
+// scenes of the missing corrections have to come out differently.
+#if defined(CLAY_ORACLE_HEADER)
+#include CLAY_ORACLE_HEADER
+#elif defined(CLAY_ORACLE_UPSTREAM)
 #include "clay.h"
 #elif defined(CLAY_ORACLE_NATIVE)
 #include "clay_native.h"
@@ -60,12 +65,18 @@ static Clay_Dimensions measure_text(Clay_StringSlice text, Clay_TextElementConfi
     return (Clay_Dimensions){ w, h };
 }
 
+// Exit statuses. A scene that fails an assertion of its own exits 1, which
+// verify accepts from a native_ scene run without its correction. An engine
+// error is never such a difference.
+#define ORACLE_EXIT_USAGE 2
+#define ORACLE_EXIT_ENGINE_ERROR 3
+
 static void error_handler(Clay_ErrorData err) {
     fprintf(stderr, "[clay error] type=%d %.*s\n", (int)err.errorType,
             err.errorText.length, err.errorText.chars);
     // Corpus scenes must complete without engine errors. Do not emit a
     // plausible golden after a failed declaration, allocation, or layout.
-    exit(EXIT_FAILURE);
+    exit(ORACLE_EXIT_ENGINE_ERROR);
 }
 
 // ---------------------------------------------------------------------------
@@ -203,6 +214,12 @@ static void dump_command(Clay_RenderCommand *cmd) {
             j_color(cmd->renderData.image.backgroundColor);
             printf(",\"cornerRadius\":");
             j_corner(cmd->renderData.image.cornerRadius);
+            break;
+        case CLAY_RENDER_COMMAND_TYPE_CUSTOM:
+            printf(",\"backgroundColor\":");
+            j_color(cmd->renderData.custom.backgroundColor);
+            printf(",\"cornerRadius\":");
+            j_corner(cmd->renderData.custom.cornerRadius);
             break;
         default:
             break;
@@ -1218,6 +1235,90 @@ static Clay_RenderCommandArray scene_native_text_wrap(void) {
     return Clay_EndLayout(0.0f);
 }
 
+// A background on an image or custom element travels in that command and
+// draws no RECTANGLE: an image, a custom element, one that is both, a plain
+// element that keeps its RECTANGLE, and an image that also has an overlay, a
+// clip, a border and dividers, which are still RECTANGLE commands.
+static int background_payload;
+
+static Clay_RenderCommandArray scene_native_background_payload(void) {
+    Clay_Sizing size = {CLAY_SIZING_FIXED(100), CLAY_SIZING_FIXED(40)};
+    Clay_BeginLayout();
+    CLAY(CLAY_ID("column"), {.layout = {.layoutDirection = CLAY_TOP_TO_BOTTOM, .childGap = 4}}) {
+        CLAY(CLAY_ID("image"), {
+            .layout = {.sizing = size}, .backgroundColor = {200, 80, 80, 255}, .cornerRadius = {4, 4, 4, 4},
+            .image = {.imageData = &background_payload},
+        });
+        CLAY(CLAY_ID("custom"), {
+            .layout = {.sizing = size}, .backgroundColor = {80, 200, 80, 128}, .cornerRadius = {1, 2, 3, 4},
+            .custom = {.customData = &background_payload},
+        });
+        CLAY(CLAY_ID("both"), {
+            .layout = {.sizing = size}, .backgroundColor = {80, 80, 200, 255},
+            .image = {.imageData = &background_payload}, .custom = {.customData = &background_payload},
+        });
+        CLAY(CLAY_ID("plain"), {.layout = {.sizing = size}, .backgroundColor = {90, 90, 90, 255}});
+        CLAY(CLAY_ID("stack"), {
+            .layout = {.sizing = size, .padding = CLAY_PADDING_ALL(4), .childGap = 6},
+            .backgroundColor = {30, 30, 36, 255}, .overlayColor = {0, 0, 255, 80}, .cornerRadius = {8, 8, 8, 8},
+            .image = {.imageData = &background_payload},
+            .clip = {.horizontal = true, .vertical = true},
+            .border = {.color = {240, 200, 80, 255}, .width = {1, 1, 1, 1, 2}},
+        }) {
+            CLAY(CLAY_ID("first"), {.layout = {.sizing = {CLAY_SIZING_FIXED(20), CLAY_SIZING_FIXED(20)}}, .backgroundColor = {200, 80, 80, 255}});
+            CLAY(CLAY_ID("second"), {.layout = {.sizing = {CLAY_SIZING_FIXED(20), CLAY_SIZING_FIXED(20)}}, .backgroundColor = {80, 200, 80, 255}});
+        }
+    }
+    return Clay_EndLayout(0.0f);
+}
+
+static bool background_lerp(Clay_TransitionCallbackArguments args) {
+    float t = args.duration <= 0 ? 1 : args.elapsedTime / args.duration;
+    if (t >= 1) t = 1;
+    if (args.properties & CLAY_TRANSITION_PROPERTY_BACKGROUND_COLOR) {
+        Clay_Color from = args.initial.backgroundColor, to = args.target.backgroundColor;
+        args.current->backgroundColor = (Clay_Color){
+            from.r + (to.r - from.r) * t, from.g + (to.g - from.g) * t,
+            from.b + (to.b - from.b) * t, from.a + (to.a - from.a) * t,
+        };
+    }
+    return t >= 1;
+}
+
+static Clay_TransitionData background_exit(Clay_TransitionData state, Clay_TransitionProperty properties) {
+    state.backgroundColor = (Clay_Color){0, 0, 0, 0};
+    return state;
+}
+
+static void background_transition_frame(Clay_Color color, bool leaving) {
+    Clay_Sizing size = {CLAY_SIZING_FIXED(40), CLAY_SIZING_FIXED(40)};
+    Clay_TransitionElementConfig transition = {
+        .handler = background_lerp, .duration = 1, .properties = CLAY_TRANSITION_PROPERTY_BACKGROUND_COLOR,
+        .exit = {.setFinalState = background_exit},
+    };
+    Clay_BeginLayout();
+    CLAY(CLAY_ID("row"), {.layout = {.childGap = 4}}) {
+        CLAY(CLAY_ID("image"), {.layout = {.sizing = size}, .backgroundColor = color, .image = {.imageData = &background_payload}, .transition = transition});
+        CLAY(CLAY_ID("custom"), {.layout = {.sizing = size}, .backgroundColor = color, .custom = {.customData = &background_payload}, .transition = transition});
+        CLAY(CLAY_ID("plain"), {.layout = {.sizing = size}, .backgroundColor = color, .transition = transition});
+        if (leaving) {
+            CLAY(CLAY_ID("leaving"), {.layout = {.sizing = size}, .backgroundColor = {200, 100, 50, 255}, .image = {.imageData = &background_payload}, .transition = transition});
+        }
+    }
+}
+
+// The color an IMAGE or CUSTOM command carries follows a background
+// transition, and an exit clone keeps its image: the third frame is a tenth
+// of the way from the first color to the second, and into the exit.
+static Clay_RenderCommandArray scene_native_background_transition(void) {
+    background_transition_frame((Clay_Color){0, 0, 0, 0}, true);
+    Clay_EndLayout(ORACLE_TRANSITION_DELTA);
+    background_transition_frame((Clay_Color){100, 150, 200, 250}, false);
+    Clay_EndLayout(ORACLE_TRANSITION_DELTA);
+    background_transition_frame((Clay_Color){100, 150, 200, 250}, false);
+    return Clay_EndLayout(ORACLE_TRANSITION_DELTA);
+}
+
 #endif
 
 #if !defined(CLAY_ORACLE_UPSTREAM) && !defined(CLAY_ORACLE_NATIVE)
@@ -2224,6 +2325,8 @@ static Scene SCENES[] = {
     { "native_clip_exit", scene_native_clip_exit },
     { "native_clip_culled", scene_native_clip_culled },
     { "native_text_wrap", scene_native_text_wrap },
+    { "native_background_payload", scene_native_background_payload },
+    { "native_background_transition", scene_native_background_transition },
 #endif
 #if !defined(CLAY_ORACLE_UPSTREAM) && !defined(CLAY_ORACLE_NATIVE)
     { "ext_wrap_rows_basic",              scene_ext_wrap_rows_basic              },
@@ -2285,7 +2388,7 @@ int main(int argc, char **argv) {
         long capacity = strtol(argv[2], &end, 10);
         if (!argv[2][0] || *end || capacity < 2 || capacity > INT32_MAX) {
             fprintf(stderr, "--max-elements requires an integer between 2 and %d\n", INT32_MAX);
-            return 2;
+            return ORACLE_EXIT_USAGE;
         }
         Clay_SetMaxElementCount((int32_t)capacity);
         argv += 2; argc -= 2;
@@ -2298,7 +2401,7 @@ int main(int argc, char **argv) {
 #endif
     if (argc < 2) {
         fprintf(stderr, "usage: %s [--max-elements N] <scene-name>\n   or: %s --list\n", argv[0], argv[0]);
-        return 2;
+        return ORACLE_EXIT_USAGE;
     }
     if (strcmp(argv[1], "--list") == 0) {
         for (int i = 0; i < SCENE_COUNT; i++) printf("%s\n", SCENES[i].name);
@@ -2311,5 +2414,5 @@ int main(int argc, char **argv) {
         }
     }
     fprintf(stderr, "unknown scene: %s\n", argv[1]);
-    return 1;
+    return ORACLE_EXIT_USAGE;
 }
