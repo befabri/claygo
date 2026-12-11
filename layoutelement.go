@@ -49,11 +49,18 @@ type LayoutElement struct {
 
 	// Native ancestry survives exit snapshots; the pass stamp distinguishes
 	// current geometry from completed transitions skipped by final layout.
-	clipAncestorID uint32
 	clipLayoutPass uint64
+	clipAncestorID uint32
 
 	// ClipScopes extension: fail closed when the frame pool is exhausted.
 	clipScopesInvalid bool
+
+	// Opacity extension: the element this one is declared in, which a
+	// floating root follows for the opacity it inherits, and what an exit
+	// clone inherited at the end of the last frame, which it keeps once that
+	// element is gone.
+	opacityParentID  uint32
+	opacityInherited float32
 }
 
 // TextElementData is the per-text-leaf bookkeeping. Mirrors

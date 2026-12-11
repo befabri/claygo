@@ -209,6 +209,7 @@ of `cmd.RenderData`:
 | `RenderCommandTypeScissorStart` / `…End` | `RenderData.Clip` |
 | `RenderCommandTypeOverlayColorStart` / `…End` | `RenderData.OverlayColor` |
 | `RenderCommandTypeCustom` | `RenderData.Custom` |
+| `RenderCommandTypeOpacityStart` / `…End` | `RenderData.Opacity` ([extension](#group-opacity-declopacity)) |
 
 Every command carries a `BoundingBox`, a `ZIndex`, the element `ID`, and any
 `UserData` you attached.
@@ -274,8 +275,8 @@ For host-managed scroll views, enable external scroll handling with
 
 ## Extensions beyond upstream Clay
 
-claygo adds child wrapping, clip scopes for floating panels, and a
-back-to-front layout direction. All are off by default.
+claygo adds child wrapping, clip scopes for floating panels, a
+back-to-front layout direction, and group opacity. All are off by default.
 
 ### Child wrapping (`LayoutConfig.WrapChildren`)
 
@@ -373,6 +374,51 @@ overflows it. Because the layers stay in the tree, they keep the element's
 z-index, clipping, and scroll offset; a floating layer would draw after the
 whole tree instead. `ChildGap`, between-children borders, and `WrapChildren`
 have no effect.
+
+### Group opacity (`Decl.Opacity`)
+
+Use `Opacity` to fade an element together with everything inside it, as CSS
+`opacity` does. The group is drawn as one layer, so overlapping children do
+not show through each other, and images and custom elements fade too:
+
+```go
+claygo.Box(ctx, claygo.Decl{
+    Layout:          claygo.LayoutConfig{Padding: claygo.PaddingAll(8)},
+    BackgroundColor: panel,
+    Opacity:         claygo.Opacity(0.4),
+}, func() {
+    // Everything declared here fades with the panel.
+})
+```
+
+claygo does not draw the layer. It puts `RenderCommandTypeOpacityStart`
+before the group's commands and `RenderCommandTypeOpacityEnd` after them.
+Your renderer draws what lies between into an offscreen layer and, at the
+end command, composites it at `RenderData.Opacity.Opacity`. The pair nests
+with scissor pairs and with other groups. A renderer that ignores both
+commands draws the group opaque.
+
+Size the layer from the viewport or the current scissor, not from the
+command's `BoundingBox`: content can overflow the box, and the box of a
+group scrolled out of view is off screen while its children are not. An
+overlay color already in force applies to what is drawn into the layer, not
+to the composite.
+
+Leaving the field unset, or `Opacity(1)`, changes nothing. `Opacity(0)`
+emits no commands for the element and its descendants; they are still laid
+out and still receive the pointer.
+
+Floating children fade with the element too. They are drawn as separate
+trees, so each gets a group of its own, at its own opacity times that of
+every element it is declared in. Each is composited apart from the element,
+unlike a positioned child in CSS, so the element shows through a floating
+child that lies over it: an opaque dropdown over its panel at 0.5 comes out
+as half dropdown, a quarter panel and a quarter background, where CSS gives
+half dropdown and half background.
+
+To animate it, list `TransitionPropertyOpacity` in a transition and
+interpolate `TransitionData.Opacity`; `EaseOut` does. An exit transition
+whose final state has an opacity of 0 fades the element out.
 
 ## Thread safety
 

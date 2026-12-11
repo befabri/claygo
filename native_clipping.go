@@ -86,7 +86,7 @@ func (c *Context) emitReferencedClip(root *LayoutElement, z int16, elementID uin
 	}
 }
 
-func (c *Context) beginNativeFloatingClips(root *LayoutElement, treeRoot *layoutElementTreeRoot, position *Vector2) uint32 {
+func (c *Context) beginNativeFloatingClips(root *LayoutElement, treeRoot *layoutElementTreeRoot, position *Vector2, generate bool) uint32 {
 	// The host's scroll offset applies once, at the nearest native viewport.
 	if c.externalScrollHandlingEnabled {
 		if item := c.clipElement(treeRoot.ClipElementID); item != nil {
@@ -98,6 +98,9 @@ func (c *Context) beginNativeFloatingClips(root *LayoutElement, treeRoot *layout
 				position.Y += config.ChildOffset.Y
 			}
 		}
+	}
+	if !generate {
+		return 0
 	}
 	count := uint32(0)
 	for id, remaining := treeRoot.ClipElementID, c.layoutElements.Capacity; id != 0; remaining-- {

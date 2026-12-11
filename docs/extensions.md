@@ -108,7 +108,9 @@ The build has these binaries and generated headers:
   difference. It also compares the extended oracle against every upstream and
   native baseline. Its `--disabled-clip-scopes` variant supplies zero-axis entries
   through actual configuration copying in every scene declaration and must
-  reproduce the same output. C scenes also execute their input assertions.
+  reproduce the same output. Its `--full-opacity` variant sets an opacity of
+  1 in every declaration that sets none, in every scene, extension scenes
+  included, to the same end. C scenes also execute their input assertions.
 - `update-clay.sh` re-vendors `clay.h`, records its blob id and the applied
   patches in `CLAY_VERSION`, re-applies them, and stops before regenerating
   if one no longer applies.

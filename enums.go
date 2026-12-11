@@ -118,6 +118,17 @@ const (
 	RenderCommandTypeOverlayColorStart
 	RenderCommandTypeOverlayColorEnd
 	RenderCommandTypeCustom
+	// RenderCommandTypeOpacityStart opens an opacity group: the commands up
+	// to the matching RenderCommandTypeOpacityEnd are drawn into a layer of
+	// their own.
+	//
+	// claygo extension; see Decl.Opacity.
+	RenderCommandTypeOpacityStart
+	// RenderCommandTypeOpacityEnd closes an opacity group: its layer is
+	// composited at RenderData.Opacity.Opacity.
+	//
+	// claygo extension; see Decl.Opacity.
+	RenderCommandTypeOpacityEnd
 )
 
 // PointerDataInteractionState describes the pointer button state this frame.
@@ -174,6 +185,11 @@ const (
 	TransitionPropertyBorderColor     TransitionProperty = 128
 	TransitionPropertyBorderWidth     TransitionProperty = 256
 	TransitionPropertyBorder                             = TransitionPropertyBorderColor | TransitionPropertyBorderWidth
+	// TransitionPropertyOpacity animates TransitionData.Opacity. It is the
+	// top bit, clear of the values upstream may add.
+	//
+	// claygo extension; see Decl.Opacity.
+	TransitionPropertyOpacity TransitionProperty = 1 << 15
 )
 
 // TransitionEnterTriggerType controls when an "enter" transition fires.

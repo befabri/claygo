@@ -138,6 +138,9 @@ func EaseOut(args TransitionCallbackArguments) bool {
 			BetweenChildren: lerpUint16(initial.BorderWidth.BetweenChildren, target.BorderWidth.BetweenChildren, progress),
 		}
 	}
+	if args.Properties&TransitionPropertyOpacity != 0 {
+		args.Current.Opacity = initial.Opacity + (target.Opacity-initial.Opacity)*progress
+	}
 
 	return ratio >= 1
 }

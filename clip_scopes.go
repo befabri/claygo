@@ -83,7 +83,10 @@ func (c *Context) pointerWithinClipScopes(root *LayoutElement) bool {
 	return true
 }
 
-func (c *Context) appendClipScopes(root *LayoutElement, z int16, count uint32) uint32 {
+func (c *Context) appendClipScopes(root *LayoutElement, z int16, count uint32, generate bool) uint32 {
+	if !generate {
+		return count
+	}
 	if root.clipScopesInvalid {
 		c.emitReferencedClip(root, z, 0, ClipRenderData{Horizontal: true, Vertical: true}, count)
 		return count + 1

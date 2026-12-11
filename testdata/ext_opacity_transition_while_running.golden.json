@@ -1,0 +1,1 @@
+{"commands":[{"type":"OPACITY_START","bbox":{"x":0,"y":0,"w":40,"h":40},"zIndex":0,"id":971266770,"opacity":0.5},{"type":"RECTANGLE","bbox":{"x":0,"y":0,"w":20,"h":20},"zIndex":0,"id":3917724217,"backgroundColor":[80,200,80,255],"cornerRadius":[0,0,0,0]},{"type":"OPACITY_END","bbox":{"x":0,"y":0,"w":40,"h":40},"zIndex":0,"id":971266770,"opacity":0.5}]}

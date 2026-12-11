@@ -58,7 +58,9 @@ func TestSceneParity(t *testing.T) {
 
 // This compares builds with and without any extension implementation, including
 // scenes that actually exercise native corrections. The disabled variant sends
-// zero-axis entries through configuration copying in every scene declaration.
+// zero-axis entries through configuration copying in every scene declaration,
+// and the full-opacity variant sets an opacity of 1 in every one that sets
+// none.
 func TestExtensionsPreserveNativeBaseline(t *testing.T) {
 	_, nativeAvailable := oracleList(t, "oracle-native")
 	_, extendedAvailable := oracleList(t, "oracle")
@@ -70,7 +72,7 @@ func TestExtensionsPreserveNativeBaseline(t *testing.T) {
 	for _, name := range names {
 		t.Run(name, func(t *testing.T) {
 			want := runOracleScene(t, "oracle-native", name)
-			for _, args := range [][]string{{name}, {"--disabled-clip-scopes", name}} {
+			for _, args := range [][]string{{name}, {"--disabled-clip-scopes", name}, {"--full-opacity", name}} {
 				got := runOracleScene(t, "oracle", args...)
 				if !bytes.Equal(got, want) {
 					t.Fatalf("extensions change native baseline with arguments %v", args)

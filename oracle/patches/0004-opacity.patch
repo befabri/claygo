@@ -1,0 +1,240 @@
+claygo extension: opacity (Clay_ElementDeclaration .opacity).
+
+Applied on top of the verbatim upstream clay.h and the patches that sort
+before it by oracle/Makefile to build clay_ext.h. This patch carries only
+what has to live inside upstream's own types and functions: the config
+field, the render command types and their payload, the transition property,
+the declaring parent and the inherited opacity on each element, one byte per
+tree node, the pass state on the context, one-line hooks tagged "claygo
+extension: opacity", and one #include of patches/opacity.h, which holds the
+extension's functions as plain C.
+
+Never edit the hunks in place. `make rebase-patch` applies this patch onto
+its base as clay_ext.h.work; edit that file, then `make refresh-patch`
+re-diffs it with current line numbers and context. See oracle/UPSTREAM.md
+("Extensions") and docs/opacity-spec.md.
+
+--- a/clay.h
++++ b/clay.h
+@@ -574,6 +574,7 @@
+     Clay_Color overlayColor;
+     Clay_Color borderColor;
+     Clay_BorderWidth borderWidth;
++    float opacity; // claygo extension: opacity, the effective value, 1 when unset.
+ } Clay_TransitionData;
+ 
+ typedef enum {
+@@ -597,6 +598,7 @@
+     CLAY_TRANSITION_PROPERTY_CORNER_RADIUS = 64,
+     CLAY_TRANSITION_PROPERTY_BORDER_COLOR = 128,
+     CLAY_TRANSITION_PROPERTY_BORDER_WIDTH = 256,
++    CLAY_TRANSITION_PROPERTY_OPACITY = 32768, // claygo extension: opacity, the top bit, clear of upstream's next values.
+     CLAY_TRANSITION_PROPERTY_BORDER = CLAY_TRANSITION_PROPERTY_BORDER_COLOR | CLAY_TRANSITION_PROPERTY_BORDER_WIDTH
+ } Clay_TransitionProperty;
+ 
+@@ -713,6 +715,12 @@
+     Clay_Color color;
+ } Clay_OverlayColorRenderData;
+ 
++// claygo extension: opacity. Render command data when commandType == CLAY_RENDER_COMMAND_TYPE_OPACITY_START || commandType == CLAY_RENDER_COMMAND_TYPE_OPACITY_END
++typedef struct Clay_OpacityRenderData {
++    // The opacity to composite the group at, strictly between 0 and 1.
++    float opacity;
++} Clay_OpacityRenderData;
++
+ // Render command data when commandType == CLAY_RENDER_COMMAND_TYPE_BORDER
+ typedef struct Clay_BorderRenderData {
+     // Controls a shared color for all this element's borders.
+@@ -741,6 +749,8 @@
+     Clay_ClipRenderData clip;
+     // Render command data when commandType == CLAY_RENDER_COMMAND_TYPE_OVERLAY_COLOR_START|END
+     Clay_OverlayColorRenderData overlayColor;
++    // claygo extension: opacity. Render command data when commandType == CLAY_RENDER_COMMAND_TYPE_OPACITY_START|END
++    Clay_OpacityRenderData opacity;
+ } Clay_RenderData;
+ 
+ // Miscellaneous Structs & Enums ---------------------------------
+@@ -790,6 +800,10 @@
+     CLAY_RENDER_COMMAND_TYPE_OVERLAY_COLOR_END,
+     // The renderer should provide a custom implementation for handling this render command based on its .customData
+     CLAY_RENDER_COMMAND_TYPE_CUSTOM,
++    // claygo extension: opacity. The renderer should draw the commands up to the matching end into a layer of their own.
++    CLAY_RENDER_COMMAND_TYPE_OPACITY_START,
++    // claygo extension: opacity. The renderer should composite that layer at .renderData.opacity.opacity.
++    CLAY_RENDER_COMMAND_TYPE_OPACITY_END,
+ } Clay_RenderCommandType;
+ 
+ typedef struct Clay_RenderCommand {
+@@ -850,6 +864,14 @@
+     Clay_PointerDataInteractionState state;
+ } Clay_PointerData;
+ 
++// claygo extension: opacity. Draws an element and its descendants as one layer composited at .value.
++// The zero value is opaque; CLAY_OPACITY(value) enables it.
++typedef struct Clay_OpacityElementConfig {
++    float value;
++    bool enabled;
++} Clay_OpacityElementConfig;
++#define CLAY_OPACITY(opacityValue) (CLAY__INIT(Clay_OpacityElementConfig) { (opacityValue), true })
++
+ typedef struct Clay_ElementDeclaration {
+     // Controls various settings that affect the size and position of an element, as well as the sizes and positions of any child elements.
+     Clay_LayoutConfig layout;
+@@ -878,6 +900,7 @@
+     Clay_TransitionElementConfig transition;
+     // A pointer that will be transparently passed through to resulting render commands.
+     void *userData;
++    Clay_OpacityElementConfig opacity; // claygo extension: opacity
+ } Clay_ElementDeclaration;
+ 
+ CLAY__WRAPPER_STRUCT(Clay_ElementDeclaration);
+@@ -1262,6 +1285,8 @@
+     uint32_t clipAncestorId; // claygo native fix: clipping, native ancestry.
+     uint64_t clipLayoutPass; // claygo native fix: clipping, current geometry.
+     bool clipScopesInvalid; // claygo extension: clip scopes, fail closed on overflow.
++    uint32_t opacityParentId; // claygo extension: opacity, the element this one is declared in.
++    float opacityInherited; // claygo extension: opacity, what an exit clone inherited last.
+ } Clay_LayoutElement;
+ 
+ CLAY__ARRAY_DEFINE(Clay_LayoutElement, Clay_LayoutElementArray)
+@@ -1347,6 +1372,7 @@
+     Clay_Vector2 nextChildOffset;
+     bool parentMovedThisFramed; // Used to relativise transitions
+     bool clipPending; // claygo native fix: clipping, defer offscreen owners.
++    uint8_t opacityGroup; // claygo extension: opacity, a group that is pending, open or hidden.
+ } Clay__LayoutElementTreeNode;
+ 
+ CLAY__ARRAY_DEFINE(Clay__LayoutElementTreeNode, Clay__LayoutElementTreeNodeArray)
+@@ -1422,6 +1448,12 @@
+     // claygo extension: clip scopes.
+     Clay__ClipScopeArray clipScopes, previousClipScopes;
+     bool warnMaxClipScopesExceeded;
++    // claygo extension: opacity, the state of one layout pass.
++    int32_t opacityHiddenDepth;
++    int32_t opacityPendingCount;
++    bool opacityGenerate;
++    Clay_LayoutElement *opacityRoot;
++    float opacityRootValue;
+ };
+ 
+ Clay_Context* Clay__Context_Allocate_Arena(Clay_Arena *arena) {
+@@ -1923,6 +1955,7 @@
+ 
+ #include "patches/native-clipping.h" // claygo native fix: clipping
+ #include "patches/clip-scopes.h" // claygo extension: clip scopes
++#include "patches/opacity.h" // claygo extension: opacity: the helpers the tagged hooks call.
+ 
+ void Clay__CloseElement(void) {
+     Clay_Context* context = Clay_GetCurrentContext();
+@@ -2125,6 +2158,7 @@
+         Clay__int32_tArray_Set(&context->layoutElementClipElementIds, context->layoutElements.length - 1, 0);
+     }
+     openLayoutElement->clipAncestorId = Clay__int32_tArray_GetValue(&context->layoutElementClipElementIds, context->layoutElements.length - 1); // claygo native fix: clipping
++    Clay__OpacityRecordParent(context, openLayoutElement); // claygo extension: opacity
+ }
+ 
+ void Clay__OpenElementWithId(Clay_ElementId elementId) {
+@@ -2145,6 +2179,7 @@
+         Clay__int32_tArray_Set(&context->layoutElementClipElementIds, context->layoutElements.length - 1, 0);
+     }
+     openLayoutElement->clipAncestorId = Clay__int32_tArray_GetValue(&context->layoutElementClipElementIds, context->layoutElements.length - 1); // claygo native fix: clipping
++    Clay__OpacityRecordParent(context, openLayoutElement); // claygo extension: opacity
+ }
+ 
+ void Clay__OpenTextElement(Clay_String text, Clay_TextElementConfig textConfig) {
+@@ -2280,6 +2315,7 @@
+                 .siblingIndex = parentElement->children.length,
+                 .transitionOut = !!declaration->transition.exit.setFinalState
+             });
++            Clay__OpacityInitTransition(transitionData, openLayoutElement); // claygo extension: opacity
+         }
+     }
+ }
+@@ -2656,6 +2692,7 @@
+ void Clay__CalculateFinalLayout(float deltaTime, bool useStoredBoundingBoxes, bool generateRenderCommands) {
+     Clay_Context* context = Clay_GetCurrentContext();
+     Clay__ClipBeginLayout(); // claygo native fix: clipping
++    Clay__OpacityBeginLayout(context, generateRenderCommands); // claygo extension: opacity
+     // claygo extension: child wrap: fresh line pool per pass. Column wrap needs heights before
+     // it can break, so the x/y sizing sweep below runs a second time when any
+     // TOP_TO_BOTTOM wrap parent exists; row wrap needs one sweep.
+@@ -2885,6 +2922,7 @@
+             targetAttachPosition.y += config->offset.y;
+             rootPosition = targetAttachPosition;
+         }
++        generateRenderCommands = Clay__OpacityBeginRoot(context, rootElement); // claygo extension: opacity, a hidden root drops the scissors it inherits.
+         uint32_t clipCount = Clay__ClipBeginNativeRoot(rootElement, root, &rootPosition, generateRenderCommands); // claygo native fix: clipping
+         clipCount = Clay__ClipAppendScopes(rootElement, root->zIndex, clipCount, generateRenderCommands); // claygo extension: clip scopes
+         Clay__LayoutElementTreeNodeArray_Add(&dfsBuffer, CLAY__INIT(Clay__LayoutElementTreeNode) { .layoutElement = rootElement, .position = rootPosition, .nextChildOffset = { .x = (float)rootElement->config.layout.padding.left, .y = (float)rootElement->config.layout.padding.top } });
+@@ -2999,6 +3037,7 @@
+                     }
+                 }
+ 
++                generateRenderCommands = Clay__OpacityLeave(context, currentElementTreeNode, currentElementData->boundingBox, root->zIndex); // claygo extension: opacity
+                 dfsBuffer.length--;
+                 continue;
+             }
+@@ -3056,6 +3095,7 @@
+                 }
+             }
+ 
++            generateRenderCommands = Clay__OpacityEnter(context, currentElementTreeNode, currentElementBoundingBox); // claygo extension: opacity
+             currentElement->clipLayoutPass = context->clipLayoutPass; // claygo native fix: clipping
+             bool offscreen = Clay__ElementIsOffscreen(&currentElementBoundingBox);
+             if (generateRenderCommands && offscreen && !currentElement->isTextElement) { // claygo native fix: clipping
+@@ -3065,6 +3105,7 @@
+ 
+             // Generate render commands for current element
+             if (generateRenderCommands && !offscreen) {
++                if (context->opacityPendingCount) { Clay__OpacityFlushPending(context, &dfsBuffer, root->zIndex); pendingOwnedClipCount = 0; } else // claygo extension: opacity
+                 if (pendingOwnedClipCount) { // claygo native fix: clipping
+                     Clay__ClipFlushPendingOwned(&dfsBuffer, root->zIndex);
+                     pendingOwnedClipCount = 0;
+@@ -3110,6 +3151,7 @@
+                         }
+                     }
+                 } else {
++                    Clay__OpacityBegin(context, currentElementTreeNode, currentElementBoundingBox, root->zIndex); // claygo extension: opacity
+                     if (currentElement->config.overlayColor.a > 0) {
+                         Clay_RenderCommand renderCommand = {
+                             .renderData = {
+@@ -4487,6 +4529,7 @@
+             Clay__int32_tArray bfsBuffer = context->openLayoutElementStack;
+             bfsBuffer.length = 0;
+             Clay_LayoutElement* newElement = Clay_LayoutElementArray_Set_DontTouchLength(&context->layoutElements, nextIndex, *data->elementThisFrame);
++            newElement->opacityInherited = Clay__OpacityInherited(context, newElement); // claygo extension: opacity, kept once the element it was declared in is gone.
+             Clay__StringArray_Set_DontTouchLength(&context->layoutElementIdStrings, nextIndex, *Clay__StringArray_GetCheckCapacity(&context->layoutElementIdStrings, data->elementThisFrame - context->layoutElements.internalArray));
+             Clay__int32_tArray_Add(&bfsBuffer, nextIndex);
+             data->elementThisFrame = newElement;
+@@ -4546,6 +4589,7 @@
+     if (properties & CLAY_TRANSITION_PROPERTY_BORDER_WIDTH) {
+         currentElement->config.border.width = currentTransitionData.borderWidth;
+     }
++    if (properties & CLAY_TRANSITION_PROPERTY_OPACITY) { currentElement->config.opacity = CLAY_OPACITY(currentTransitionData.opacity); } // claygo extension: opacity
+ }
+ 
+ CLAY_WASM_EXPORT("Clay_EndLayout")
+@@ -4734,6 +4778,7 @@
+                             currentElement->config.border.color,
+                             currentElement->config.border.width,
+                     };
++                    targetState.opacity = Clay__OpacityOf(currentElement); // claygo extension: opacity
+                 }
+                 Clay_TransitionData oldTargetState = transitionData->targetState;
+                 transitionData->targetState = targetState;
+@@ -4809,6 +4854,7 @@
+                                 newActiveProperties |= CLAY_TRANSITION_PROPERTY_BORDER_WIDTH;
+                             }
+                         }
++                        if ((properties & CLAY_TRANSITION_PROPERTY_OPACITY) && oldTargetState.opacity != targetState.opacity) { newActiveProperties |= CLAY_TRANSITION_PROPERTY_OPACITY; } // claygo extension: opacity
+ 
+                         if (newActiveProperties != 0) {
+                             transitionData->elapsedTime = 0;
+@@ -5133,6 +5179,7 @@
+             .betweenChildren = (uint16_t)CLAY__LERP(arguments.initial.borderWidth.betweenChildren, arguments.target.borderWidth.betweenChildren, lerpAmount),
+         };
+     }
++    if (arguments.properties & CLAY_TRANSITION_PROPERTY_OPACITY) { arguments.current->opacity = CLAY__LERP(arguments.initial.opacity, arguments.target.opacity, lerpAmount); } // claygo extension: opacity
+     return ratio >= 1;
+ }
+ 

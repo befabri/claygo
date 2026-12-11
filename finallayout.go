@@ -15,6 +15,7 @@ type layoutTreeNode struct {
 	position        Vector2
 	nextChildOffset Vector2
 	clipPending     bool // Native clipping: defer offscreen owners until a visible descendant.
+	opacityGroup    opacityGroup
 }
 
 // borderHasAnyWidth mirrors Clay__BorderHasAnyWidth (oracle/clay.h ~line 1420):
@@ -67,6 +68,7 @@ func (c *Context) elementIsOffscreen(b BoundingBox) bool {
 // advanceTransitions, not the layout pass.
 func (c *Context) calculateFinalLayout() RenderCommandArray {
 	c.beginClipLayout()
+	c.opacityBeginLayout()
 	// Column wrap cannot break lines until heights are known, so the sizing
 	// sweep runs a second time when any TopToBottom wrap parent exists; row wrap
 	// and the default path take one sweep. The line pool is not rewound between
@@ -205,8 +207,9 @@ func (c *Context) emitTreeRoot(treeRoot *layoutElementTreeRoot) {
 		}
 	}
 
-	clipCount := c.beginNativeFloatingClips(root, treeRoot, &rootPosition)
-	clipCount = c.appendClipScopes(root, treeRoot.ZIndex, clipCount)
+	rootGenerates := c.opacityBeginRoot(root)
+	clipCount := c.beginNativeFloatingClips(root, treeRoot, &rootPosition, rootGenerates)
+	clipCount = c.appendClipScopes(root, treeRoot.ZIndex, clipCount, rootGenerates)
 
 	dfs := append(c.layoutTreeNodeScratch[:0], layoutTreeNode{
 		element:  root,
@@ -246,13 +249,18 @@ func (c *Context) emitTreeRoot(treeRoot *layoutElementTreeRoot) {
 					upBBox = item.BoundingBox
 				}
 				// Offscreen owners omit paint and overlay commands, but still
-				// close the scissor that confined their visible descendants.
-				if c.elementIsOffscreen(upBBox) {
-					if node.clipPending {
-						pendingOwnedClipCount--
-					} else {
-						c.endOwnedClip(cur, rootChildCount)
+				// close the scissor that confined their visible descendants. A
+				// subtree hidden by its opacity emits nothing at all.
+				generate := c.opacityGenerates()
+				if !generate || c.elementIsOffscreen(upBBox) {
+					if generate {
+						if node.clipPending {
+							pendingOwnedClipCount--
+						} else {
+							c.endOwnedClip(cur, rootChildCount)
+						}
 					}
+					c.opacityLeave(node, upBBox, treeZ)
 					dfs = dfs[:idx]
 					visited = visited[:idx]
 					continue
@@ -361,6 +369,7 @@ func (c *Context) emitTreeRoot(treeRoot *layoutElementTreeRoot) {
 				}
 
 				c.endOwnedClip(cur, rootChildCount)
+				c.opacityLeave(node, upBBox, treeZ)
 			}
 			dfs = dfs[:idx]
 			visited = visited[:idx]
@@ -397,6 +406,20 @@ func (c *Context) emitTreeRoot(treeRoot *layoutElementTreeRoot) {
 		}
 
 		cur.clipLayoutPass = c.clipLayoutPass
+		generate := c.opacityEnter(node, bbox)
+		offscreen := c.elementIsOffscreen(bbox)
+		// Culled ancestors open with the boxes they recorded. C records an
+		// element's box after its commands, so an element that repeats an
+		// ancestor's id must not have replaced that box yet.
+		if generate && !offscreen {
+			if c.opacityPendingCount > 0 {
+				c.opacityFlushPending(dfs[:idx], treeZ)
+				pendingOwnedClipCount = 0
+			} else if pendingOwnedClipCount > 0 {
+				c.flushPendingOwnedClips(dfs[:idx], treeZ)
+				pendingOwnedClipCount = 0
+			}
+		}
 		// Record the final bbox on the hashmap item so caller queries
 		// (Hovered, GetElementData) see correct values.
 		if item := c.getHashMapItem(cur.ID); item != nil {
@@ -406,16 +429,17 @@ func (c *Context) emitTreeRoot(treeRoot *layoutElementTreeRoot) {
 		// Offscreen elements still record geometry and position descendants.
 		// Paint is culled, but an owned clip must still constrain descendants
 		// that reach the screen through offsets or an unrestricted axis.
-		offscreen := c.elementIsOffscreen(bbox)
-		if offscreen {
+		if offscreen || !generate {
 			if cur.IsTextElement {
 				dfs = dfs[:idx]
 				visited = visited[:idx]
 				continue
 			}
-			node.clipPending = cur.Config.Clip.Horizontal || cur.Config.Clip.Vertical
-			if node.clipPending {
-				pendingOwnedClipCount++
+			if generate {
+				node.clipPending = cur.Config.Clip.Horizontal || cur.Config.Clip.Vertical
+				if node.clipPending {
+					pendingOwnedClipCount++
+				}
 			}
 			// Non-text: fall through to child positioning so the descent
 			// happens, but tag-skip the emit-blocks via the wrap below.
@@ -423,10 +447,6 @@ func (c *Context) emitTreeRoot(treeRoot *layoutElementTreeRoot) {
 		}
 
 		// Emit render commands for the current element.
-		if pendingOwnedClipCount > 0 {
-			c.flushPendingOwnedClips(dfs[:idx], treeZ)
-			pendingOwnedClipCount = 0
-		}
 		if cur.IsTextElement {
 			// Iterate wrappedLines (built earlier by wrapTextElements). One
 			// TEXT command per line, positioned via lineHeight stride and
@@ -492,8 +512,9 @@ func (c *Context) emitTreeRoot(treeRoot *layoutElementTreeRoot) {
 		// Order of downward emission matches Clay__CalculateFinalLayout
 		// (oracle/clay.h ~line 3010-3083): OVERLAY_COLOR_START → IMAGE →
 		// CUSTOM → SCISSOR_START → RECTANGLE, the last only without an image
-		// or custom payload.
+		// or custom payload. An opacity group opens before all of them.
 
+		c.opacityBegin(node, bbox, treeZ)
 		if cur.Config.OverlayColor.A > 0 {
 			c.emitCommand(RenderCommand{
 				RenderData: RenderData{

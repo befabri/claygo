@@ -66,6 +66,7 @@ type RenderData struct {
 	Border       BorderRenderData
 	Clip         ClipRenderData
 	OverlayColor OverlayColorRenderData
+	Opacity      OpacityRenderData // claygo extension: group opacity
 }
 
 // RenderCommand is one instruction in the sorted output of EndLayout.

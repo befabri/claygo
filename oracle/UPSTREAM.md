@@ -58,7 +58,9 @@ committed. After that it checks, scene by scene:
   named in `NATIVE_GUARDS`, must come out the same. A scene that stops on an
   engine error fails the check; it does not count as different.
 - Adding extensions leaves the upstream and native scenes as the native fixes
-  have them, with `ClipScopes` unset and with its entries disabled.
+  have them, with `ClipScopes` unset and with its entries disabled, and an
+  `Opacity` of 1 in every declaration that sets none leaves every scene
+  unchanged.
 
 For the checks on single patches, `verify` also builds one
 `oracle-without-<patch>` for each native patch: the scenes of `oracle-native`
@@ -294,6 +296,7 @@ Follow the [extension guide](../docs/extensions.md) when adding one.
 | [Child wrapping](#child-wrap) | [wrapchildren.go](../wrapchildren.go) | [Header](patches/child-wrap.h), [patch](patches/0001-child-wrap.patch) |
 | [Floating clip scopes](#floating-clip-scopes) | [clip_scopes.go](../clip_scopes.go) | [Header](patches/clip-scopes.h), [patch](patches/0002-clip-scopes.patch) |
 | [Back to front](#back-to-front) | [backtofront.go](../backtofront.go) | [Header](patches/back-to-front.h), [patch](patches/0003-back-to-front.patch) |
+| [Group opacity](#group-opacity) | [opacity.go](../opacity.go) | [Header](patches/opacity.h), [patch](patches/0004-opacity.patch) |
 
 ### Child wrap
 
@@ -325,6 +328,22 @@ lays out as a row or column would, outside the cases the specification lists.
 
 Regression tests live in [backtofront_test.go](../backtofront_test.go).
 The shared C and Go scenes use the `ext_back_to_front_*` prefix.
+
+### Group opacity
+
+`Decl.Opacity` draws an element and its descendants as one layer at a given
+opacity. claygo brackets the group's commands with
+`RenderCommandTypeOpacityStart` and `RenderCommandTypeOpacityEnd`, appended
+after upstream's command types, and adds `TransitionPropertyOpacity`. A
+floating descendant is drawn apart, in a group of its own at the opacity it
+inherits. An unset field, or an opacity of 1, must leave every command
+unchanged; an opacity of 0 emits nothing for the subtree and leaves its
+layout and pointer state alone.
+
+Regression tests live in [opacity_test.go](../opacity_test.go). The shared C
+and Go scenes use the `ext_opacity_*` prefix. The oracle's `--full-opacity`
+flag sets an opacity of 1 in each declaration that sets none, for
+the checks above.
 
 ### When upstream adds an equivalent feature
 

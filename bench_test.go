@@ -162,3 +162,35 @@ func BenchmarkNativeClipPointerOutside(b *testing.B) {
 		})
 	}
 }
+
+// Opacity groups: nested, hidden, and culled with a descendant on screen.
+func BenchmarkOpacity(b *testing.B) {
+	c := freshContextB(b)
+	chip := Decl{Layout: clipTestLayout(20, 20), BackgroundColor: RGBA(1, 2, 3, 255)}
+	b.ReportAllocs()
+	for b.Loop() {
+		c.BeginLayout()
+		for i := range uint32(50) {
+			c.OpenElementWithID(GetElementIDWithIndex("group", i))
+			c.ConfigureOpenElement(Decl{Layout: LayoutConfig{Padding: PaddingAll(2)}, Opacity: Opacity(0.5)})
+			c.OpenElementWithID(GetElementIDWithIndex("nested", i))
+			c.ConfigureOpenElement(Decl{Opacity: Opacity(float32(i%3) * 0.4)})
+			c.OpenElement()
+			c.ConfigureOpenElement(chip)
+			c.CloseElement()
+			c.CloseElement()
+			c.CloseElement()
+		}
+		c.OpenElementWithID(GetElementID("culled"))
+		c.ConfigureOpenElement(Decl{
+			Layout:   clipTestLayout(100, 30),
+			Floating: FloatingElementConfig{AttachTo: AttachToRoot, Offset: Vector2{X: 2000}},
+			Clip:     ClipElementConfig{Vertical: true, ChildOffset: Vector2{X: -2000}}, Opacity: Opacity(0.5),
+		})
+		c.OpenElement()
+		c.ConfigureOpenElement(chip)
+		c.CloseElement()
+		c.CloseElement()
+		c.EndLayout(0)
+	}
+}

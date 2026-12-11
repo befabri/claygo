@@ -40,6 +40,7 @@ func (c *Context) openElement() {
 	newElement.ID = elementID.ID
 	c.addHashMapItem(elementID, newElement)
 	c.recordClipAncestor(newIdx)
+	c.opacityRecordParent(newElement)
 }
 
 // openElementWithID is openElement but seeds the element with a caller-supplied
@@ -59,6 +60,7 @@ func (c *Context) openElementWithElementID(elementID ElementID) {
 	c.openLayoutElementStack.Add(newIdx)
 	c.addHashMapItem(elementID, c.layoutElements.Get(newIdx))
 	c.recordClipAncestor(newIdx)
+	c.opacityRecordParent(c.layoutElements.Get(newIdx))
 }
 
 // openElementWithIDOffset is openElementWithID seeded with a numeric offset
@@ -74,6 +76,7 @@ func (c *Context) openElementWithIDOffset(id string, offset uint32) {
 	c.openLayoutElementStack.Add(newIdx)
 	c.addHashMapItem(elementID, c.layoutElements.Get(newIdx))
 	c.recordClipAncestor(newIdx)
+	c.opacityRecordParent(c.layoutElements.Get(newIdx))
 }
 
 // recordClipAncestor stamps layoutElementClipElementIds[idx] with the id of
@@ -138,6 +141,9 @@ func (c *Context) configureOpenElement(decl Decl) {
 	openLE := c.getOpenLayoutElement()
 	if openLE == nil {
 		return
+	}
+	if c.declarationHook != nil {
+		decl = c.declarationHook(decl)
 	}
 	openLE.Config = decl
 	if decl.Layout.LayoutDirection == BackToFront {

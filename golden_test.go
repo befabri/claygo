@@ -92,6 +92,7 @@ type goldenCommand struct {
 	LineHeight      uint16      `json:"lineHeight,omitzero"`
 	Horizontal      *bool       `json:"horizontal,omitempty"`
 	Vertical        *bool       `json:"vertical,omitempty"`
+	Opacity         *float32    `json:"opacity,omitempty"`
 }
 
 type goldenBBox struct {
@@ -162,6 +163,9 @@ func toGoldenCommand(cmd *RenderCommand) goldenCommand {
 	case RenderCommandTypeOverlayColorStart, RenderCommandTypeOverlayColorEnd:
 		c := colorArr(cmd.RenderData.OverlayColor.Color)
 		out.Color = &c
+	case RenderCommandTypeOpacityStart, RenderCommandTypeOpacityEnd:
+		o := cmd.RenderData.Opacity.Opacity
+		out.Opacity = &o
 	}
 	return out
 }
@@ -188,6 +192,10 @@ func renderCommandTypeName(t RenderCommandType) string {
 		return "OVERLAY_COLOR_END"
 	case RenderCommandTypeCustom:
 		return "CUSTOM"
+	case RenderCommandTypeOpacityStart:
+		return "OPACITY_START"
+	case RenderCommandTypeOpacityEnd:
+		return "OPACITY_END"
 	default:
 		return "UNKNOWN"
 	}

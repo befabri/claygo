@@ -88,6 +88,8 @@ var (
 	chipClip       = debugConfigChip{"Scroll", RGBA(242, 196, 90, 255)}
 	chipBorder     = debugConfigChip{"Border", RGBA(108, 91, 123, 255)}
 	chipCustom     = debugConfigChip{"Custom", RGBA(11, 72, 107, 255)}
+	// chipOpacity belongs to the opacity extension; upstream has no such chip.
+	chipOpacity = debugConfigChip{"Opacity", RGBA(128, 128, 140, 255)}
 )
 
 // debugTextConfig is the default text style used for element-name rows
@@ -539,6 +541,9 @@ func (c *Context) debugElementRow(idx int32, depth int32, rowEntries *[]debugRow
 			if cfg.OverlayColor.A > 0 {
 				emit(chipOverlay)
 			}
+			if opacityOf(el) < 1 {
+				emit(chipOpacity)
+			}
 			if cfg.CornerRadius != (CornerRadius{}) {
 				emit(chipRadius)
 			}
@@ -737,6 +742,10 @@ func (c *Context) debugInspectorBody(item *LayoutElementHashMapItem) {
 			if lc.WrapChildren {
 				Text(c, "Wrap Line Gap", debugTitleConfig())
 				Text(c, strconv.Itoa(int(lc.WrapLineGap)), debugTextConfig())
+			}
+			if le.Config.Opacity.enabled {
+				Text(c, "Opacity", debugTitleConfig())
+				Text(c, strconv.FormatFloat(float64(opacityOf(le)), 'f', 2, 32), debugTextConfig())
 			}
 		}
 	})

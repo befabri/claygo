@@ -52,6 +52,19 @@ var extensionScenes = map[string]func(*Context) RenderCommandArray{
 	"ext_back_to_front_text_wrap":       sceneExtBackToFrontTextWrap,
 	"ext_back_to_front_clip_scroll":     sceneExtBackToFrontClipScroll,
 	"ext_back_to_front_exit_transition": sceneExtBackToFrontExitTransition,
+
+	"ext_opacity_group":        sceneExtOpacityGroup,
+	"ext_opacity_nested":       sceneExtOpacityNested,
+	"ext_opacity_floating":     sceneExtOpacityFloating,
+	"ext_opacity_offscreen":    sceneExtOpacityOffscreen,
+	"ext_opacity_transition":   sceneExtOpacityTransition,
+	"ext_opacity_enter_hidden": sceneExtOpacityEnterHidden,
+
+	"ext_opacity_transition_added":         sceneExtOpacityTransitionAdded,
+	"ext_opacity_transition_while_running": sceneExtOpacityTransitionWhileRunning,
+	"ext_opacity_ease_out":                 sceneExtOpacityEaseOut,
+	"ext_opacity_exit_floating":            sceneExtOpacityExitFloating,
+	"ext_opacity_exit_orphan":              sceneExtOpacityExitOrphan,
 }
 
 // extensionScenePrefix separates extension scenes from the upstream corpus in
@@ -928,5 +941,372 @@ func sceneExtBackToFrontExitTransition(c *Context) RenderCommandArray {
 	extDeclareBackToFrontExit(c, false)
 	c.EndLayout(oracleTransitionDelta)
 	extDeclareBackToFrontExit(c, false)
+	return c.EndLayout(oracleTransitionDelta)
+}
+
+func opacitySize(w, h float32) Sizing {
+	return Sizing{Width: SizingFixed(w), Height: SizingFixed(h)}
+}
+
+func opacityText(c *Context, text string) {
+	Text(c, text, TextElementConfig{TextColor: RGBA(240, 240, 240, 255), FontSize: 16})
+}
+
+func sceneExtOpacityGroup(c *Context) RenderCommandArray {
+	plain := func(id string, opacity OpacityElementConfig) {
+		BoxID(c, id, Decl{Layout: LayoutConfig{Sizing: opacitySize(40, 40)}, BackgroundColor: extChipColor(2), Opacity: opacity}, nil)
+	}
+	return singleFrame(c, func() {
+		BoxID(c, "row", Decl{Layout: LayoutConfig{ChildGap: 8}}, func() {
+			extChip(c, 0, 40, 40)
+			BoxID(c, "group", Decl{
+				Layout:          LayoutConfig{Sizing: opacitySize(200, 100), Padding: PaddingAll(8), ChildGap: 8},
+				BackgroundColor: RGBA(30, 30, 36, 255), OverlayColor: RGBA(0, 0, 255, 80), CornerRadius: UniformCornerRadius(6),
+				Clip:    ClipElementConfig{Horizontal: true, Vertical: true},
+				Border:  BorderElementConfig{Color: RGBA(240, 200, 80, 255), Width: BorderWidth{Left: 1, Right: 1, Top: 1, Bottom: 1, BetweenChildren: 2}},
+				Opacity: Opacity(0.5),
+			}, func() {
+				extChip(c, 1, 40, 40)
+				opacityText(c, "faded")
+			})
+			BoxID(c, "picture", Decl{
+				Layout: LayoutConfig{Sizing: opacitySize(40, 40)},
+				Image:  ImageElementConfig{ImageData: &fakeImageData}, Custom: CustomElementConfig{CustomData: &fakeImageData},
+				Opacity: Opacity(0.25),
+			}, nil)
+			plain("full", Opacity(1))
+			plain("over", Opacity(1.5))
+			plain("unset", OpacityElementConfig{value: 0.25})
+		})
+	})
+}
+
+func sceneExtOpacityNested(c *Context) RenderCommandArray {
+	return singleFrame(c, func() {
+		BoxID(c, "outer", Decl{Layout: LayoutConfig{Padding: PaddingAll(10), ChildGap: 10}, BackgroundColor: RGBA(30, 30, 36, 255), Opacity: Opacity(0.8)}, func() {
+			BoxID(c, "inner", Decl{Layout: LayoutConfig{Padding: PaddingAll(5)}, BackgroundColor: RGBA(50, 50, 60, 255), Opacity: Opacity(0.5)}, func() {
+				extChip(c, 0, 40, 40)
+			})
+			BoxID(c, "hidden", Decl{
+				Layout: LayoutConfig{Padding: PaddingAll(5), ChildGap: 5}, BackgroundColor: RGBA(50, 50, 60, 255),
+				Clip:    ClipElementConfig{Vertical: true},
+				Border:  BorderElementConfig{Color: RGBA(240, 200, 80, 255), Width: BorderAll(1)},
+				Opacity: Opacity(0),
+			}, func() {
+				extChip(c, 1, 40, 40)
+				opacityText(c, "unseen")
+				BoxID(c, "group-in-hidden", Decl{Layout: LayoutConfig{Sizing: opacitySize(20, 20)}, BackgroundColor: extChipColor(2), Opacity: Opacity(0.5)}, nil)
+			})
+			BoxID(c, "negative", Decl{Layout: LayoutConfig{Sizing: opacitySize(40, 40)}, BackgroundColor: extChipColor(2), Opacity: Opacity(-1)}, nil)
+			extChip(c, 2, 40, 40)
+		})
+	})
+}
+
+// opacityFloat mirrors oracle/main.c::opacity_float.
+func opacityFloat(c *Context, id string, chip int, size float32, floating FloatingElementConfig, opacity OpacityElementConfig) {
+	BoxID(c, id, Decl{Layout: LayoutConfig{Sizing: opacitySize(size, size)}, BackgroundColor: extChipColor(chip), Floating: floating, Opacity: opacity}, nil)
+}
+
+func sceneExtOpacityFloating(c *Context) RenderCommandArray {
+	var unset OpacityElementConfig
+	return singleFrame(c, func() {
+		BoxID(c, "viewport", Decl{Layout: LayoutConfig{Sizing: opacitySize(300, 100), ChildGap: 10}, Clip: ClipElementConfig{Horizontal: true, Vertical: true}}, func() {
+			BoxID(c, "group", Decl{Layout: LayoutConfig{Sizing: opacitySize(100, 60)}, BackgroundColor: RGBA(30, 30, 36, 255), Opacity: Opacity(0.5)}, func() {
+				extChip(c, 0, 20, 20)
+				opacityFloat(c, "float", 1, 30, FloatingElementConfig{Offset: Vector2{X: 10, Y: 10}, AttachTo: AttachToParent}, unset)
+				opacityFloat(c, "float-under", 0, 30, FloatingElementConfig{Offset: Vector2{X: 10, Y: 50}, ZIndex: -1, AttachTo: AttachToParent}, unset)
+				BoxID(c, "float-group", Decl{
+					Layout: LayoutConfig{Sizing: opacitySize(30, 30)}, BackgroundColor: extChipColor(2),
+					Floating: FloatingElementConfig{Offset: Vector2{X: 50, Y: 10}, ZIndex: 1, AttachTo: AttachToParent, ClipTo: ClipToAttachedParent},
+					Opacity:  Opacity(0.25),
+				}, func() {
+					opacityFloat(c, "float-nested", 0, 10, FloatingElementConfig{Offset: Vector2{X: 5, Y: 5}, ZIndex: 2, AttachTo: AttachToParent}, unset)
+				})
+				opacityFloat(c, "float-hidden", 0, 30, FloatingElementConfig{Offset: Vector2{X: 90, Y: 10}, ZIndex: 3, AttachTo: AttachToParent, ClipTo: ClipToAttachedParent}, Opacity(0))
+				opacityFloat(c, "float-root", 1, 30, FloatingElementConfig{Offset: Vector2{X: 200, Y: 200}, ZIndex: 4, AttachTo: AttachToRoot}, unset)
+				opacityFloat(c, "float-elsewhere", 2, 30, FloatingElementConfig{Offset: Vector2{Y: 300}, ParentID: GetElementID("viewport").ID, ZIndex: 5, AttachTo: AttachToElementWithID}, unset)
+				// Groups and floats without an id, or with an indexed one,
+				// record where they are declared the same way.
+				Box(c, Decl{Layout: LayoutConfig{Sizing: opacitySize(10, 10)}, Opacity: Opacity(0.5)}, func() {
+					opacityFloat(c, "float-in-auto", 0, 10, FloatingElementConfig{Offset: Vector2{X: 150, Y: 10}, ZIndex: 8, AttachTo: AttachToRoot}, unset)
+				})
+				Box(c, Decl{Layout: LayoutConfig{Sizing: opacitySize(10, 10)}, BackgroundColor: extChipColor(1), Floating: FloatingElementConfig{Offset: Vector2{X: 170, Y: 10}, ZIndex: 9, AttachTo: AttachToRoot}}, nil)
+				BoxIDOffset(c, "indexed", 1, Decl{Layout: LayoutConfig{Sizing: opacitySize(10, 10)}, Opacity: Opacity(0.5)}, func() {
+					BoxIDOffset(c, "float-indexed", 1, Decl{Layout: LayoutConfig{Sizing: opacitySize(10, 10)}, BackgroundColor: extChipColor(2), Floating: FloatingElementConfig{Offset: Vector2{X: 190, Y: 10}, ZIndex: 10, AttachTo: AttachToRoot}}, nil)
+				})
+			})
+			BoxID(c, "hidden", Decl{Layout: LayoutConfig{Sizing: opacitySize(100, 60)}, BackgroundColor: RGBA(30, 30, 36, 255), Opacity: Opacity(0)}, func() {
+				opacityFloat(c, "float-of-hidden", 1, 30, FloatingElementConfig{Offset: Vector2{X: 10, Y: 10}, ZIndex: 6, AttachTo: AttachToParent}, unset)
+			})
+			opacityFloat(c, "float-plain", 2, 30, FloatingElementConfig{Offset: Vector2{X: 250, Y: 10}, ZIndex: 7, AttachTo: AttachToParent}, unset)
+		})
+	})
+}
+
+func sceneExtOpacityOffscreen(c *Context) RenderCommandArray {
+	shifted := ClipElementConfig{Vertical: true, ChildOffset: Vector2{X: -2000}}
+	root := func(x, y float32, z int16) FloatingElementConfig {
+		return FloatingElementConfig{Offset: Vector2{X: x, Y: y}, ZIndex: z, AttachTo: AttachToRoot}
+	}
+	return singleFrame(c, func() {
+		BoxID(c, "above", Decl{
+			Layout: LayoutConfig{Sizing: opacitySize(100, 30)}, BackgroundColor: RGBA(30, 30, 36, 255),
+			Floating: root(0, -50, 0), Opacity: Opacity(0.5),
+		}, func() {
+			extChip(c, 0, 100, 100)
+		})
+		BoxID(c, "clipping", Decl{Layout: LayoutConfig{Sizing: opacitySize(100, 30)}, Floating: root(2000, 100, 1), Clip: shifted, Opacity: Opacity(0.5)}, func() {
+			extChip(c, 1, 100, 20)
+		})
+		BoxID(c, "clip-outside", Decl{Layout: LayoutConfig{Sizing: opacitySize(100, 30)}, Floating: root(2000, 200, 2), Clip: ClipElementConfig{Vertical: true}}, func() {
+			BoxID(c, "group-inside", Decl{Layout: LayoutConfig{Sizing: opacitySize(100, 30)}, Clip: shifted, Opacity: Opacity(0.5)}, func() {
+				extChip(c, 2, 100, 20)
+			})
+		})
+		BoxID(c, "group-outside", Decl{Layout: LayoutConfig{Sizing: opacitySize(100, 30)}, Floating: root(2000, 300, 3), Opacity: Opacity(0.5)}, func() {
+			BoxID(c, "clip-inside", Decl{Layout: LayoutConfig{Sizing: opacitySize(100, 30)}, Clip: shifted}, func() {
+				extChip(c, 0, 100, 20)
+			})
+		})
+		BoxID(c, "gone", Decl{
+			Layout: LayoutConfig{Sizing: opacitySize(100, 30)}, BackgroundColor: RGBA(30, 30, 36, 255),
+			Floating: root(3000, 0, 4), Opacity: Opacity(0.5),
+		}, func() {
+			extChip(c, 1, 20, 20)
+		})
+	})
+}
+
+// opacityLerp mirrors oracle/main.c::opacity_lerp.
+func opacityLerp(args TransitionCallbackArguments) bool {
+	t := float32(1)
+	if args.Duration > 0 {
+		t = args.ElapsedTime / args.Duration
+	}
+	if t >= 1 {
+		t = 1
+	}
+	if args.Properties&TransitionPropertyOpacity != 0 {
+		args.Current.Opacity = args.Initial.Opacity + (args.Target.Opacity-args.Initial.Opacity)*t
+	}
+	return t >= 1
+}
+
+func opacityZero(state TransitionData, _ TransitionProperty) TransitionData {
+	state.Opacity = 0
+	return state
+}
+
+// opacityTransitionFrame mirrors oracle/main.c::opacity_transition_frame.
+func opacityTransitionFrame(c *Context, steady float32, entering, leaving bool) {
+	transition := TransitionElementConfig{
+		Handler: opacityLerp, Duration: 1, Properties: TransitionPropertyOpacity,
+		Enter: TransitionEnterConfig{SetInitialState: opacityZero}, Exit: TransitionExitConfig{SetFinalState: opacityZero},
+	}
+	var unset OpacityElementConfig
+	c.BeginLayout()
+	BoxID(c, "panel", Decl{Layout: LayoutConfig{ChildGap: 8}}, func() {
+		BoxID(c, "steady", Decl{Layout: LayoutConfig{Sizing: opacitySize(40, 40)}, BackgroundColor: extChipColor(0), Transition: transition, Opacity: Opacity(steady)}, func() {
+			opacityFloat(c, "steady-float", 1, 10, FloatingElementConfig{Offset: Vector2{Y: 100}, AttachTo: AttachToParent}, unset)
+			if leaving {
+				BoxID(c, "leaving-float", Decl{
+					Layout: LayoutConfig{Sizing: opacitySize(10, 10)}, BackgroundColor: extChipColor(0),
+					Floating: FloatingElementConfig{Offset: Vector2{Y: 140}, AttachTo: AttachToParent}, Transition: transition,
+				}, nil)
+			}
+		})
+		if entering {
+			BoxID(c, "entering", Decl{Layout: LayoutConfig{Sizing: opacitySize(40, 40)}, BackgroundColor: extChipColor(1), Transition: transition}, func() {
+				opacityFloat(c, "entering-float", 2, 10, FloatingElementConfig{Offset: Vector2{Y: 120}, AttachTo: AttachToParent}, unset)
+			})
+		}
+		if leaving {
+			BoxID(c, "leaving", Decl{Layout: LayoutConfig{Padding: PaddingAll(4)}, BackgroundColor: RGBA(30, 30, 36, 255), Transition: transition}, func() {
+				extChip(c, 2, 20, 20)
+			})
+		}
+	})
+}
+
+func sceneExtOpacityTransition(c *Context) RenderCommandArray {
+	opacityTransitionFrame(c, 0.8, false, true)
+	c.EndLayout(oracleTransitionDelta)
+	opacityTransitionFrame(c, 0.4, false, false)
+	c.EndLayout(oracleTransitionDelta)
+	opacityTransitionFrame(c, 0.4, false, false)
+	return c.EndLayout(oracleTransitionDelta)
+}
+
+func sceneExtOpacityEnterHidden(c *Context) RenderCommandArray {
+	opacityTransitionFrame(c, 0.8, false, true)
+	c.EndLayout(oracleTransitionDelta)
+	opacityTransitionFrame(c, 0.8, true, false)
+	return c.EndLayout(oracleTransitionDelta)
+}
+
+// opacityAddedFrame mirrors oracle/main.c::opacity_added_frame.
+func opacityAddedFrame(c *Context, withTransition bool) {
+	var transition TransitionElementConfig
+	if withTransition {
+		transition = TransitionElementConfig{Handler: opacityLerp, Duration: 1, Properties: TransitionPropertyOpacity}
+	}
+	element := func(id string, chip int, opacity OpacityElementConfig) {
+		BoxID(c, id, Decl{Layout: LayoutConfig{Sizing: opacitySize(40, 40)}, BackgroundColor: extChipColor(chip), Transition: transition, Opacity: opacity}, nil)
+	}
+	c.BeginLayout()
+	BoxID(c, "row", Decl{Layout: LayoutConfig{ChildGap: 8}}, func() {
+		element("faded", 0, Opacity(0.5))
+		element("opaque", 1, OpacityElementConfig{})
+		element("unseen", 2, Opacity(0))
+	})
+}
+
+func sceneExtOpacityTransitionAdded(c *Context) RenderCommandArray {
+	opacityAddedFrame(c, false)
+	c.EndLayout(oracleTransitionDelta)
+	opacityAddedFrame(c, true)
+	return c.EndLayout(oracleTransitionDelta)
+}
+
+// opacityBackgroundLerp mirrors oracle/main.c::opacity_background_lerp.
+func opacityBackgroundLerp(args TransitionCallbackArguments) bool {
+	backgroundLerp(args)
+	return opacityLerp(args)
+}
+
+// opacityRunningFrame mirrors oracle/main.c::opacity_running_frame.
+func opacityRunningFrame(c *Context, withTransition bool, opacity float32) {
+	var transition TransitionElementConfig
+	if withTransition {
+		transition = TransitionElementConfig{
+			Handler: opacityBackgroundLerp, Duration: 1,
+			Properties: TransitionPropertyOpacity | TransitionPropertyBackgroundColor,
+		}
+	}
+	c.BeginLayout()
+	BoxID(c, "faded", Decl{Layout: LayoutConfig{Sizing: opacitySize(40, 40)}, BackgroundColor: extChipColor(0), Transition: transition, Opacity: Opacity(opacity)}, func() {
+		extChip(c, 1, 20, 20)
+	})
+}
+
+func sceneExtOpacityTransitionWhileRunning(c *Context) RenderCommandArray {
+	opacityRunningFrame(c, false, 0.5)
+	c.EndLayout(oracleTransitionDelta)
+	opacityRunningFrame(c, true, 0.5)
+	c.EndLayout(oracleTransitionDelta)
+	opacityRunningFrame(c, true, 0.4)
+	return c.EndLayout(oracleTransitionDelta)
+}
+
+// opacityEaseFrame mirrors oracle/main.c::opacity_ease_frame.
+func opacityEaseFrame(c *Context, opacity float32) {
+	c.BeginLayout()
+	BoxID(c, "eased", Decl{
+		Layout: LayoutConfig{Sizing: opacitySize(40, 40)}, BackgroundColor: extChipColor(0),
+		Transition: TransitionElementConfig{Handler: EaseOut, Duration: 0.3, Properties: TransitionPropertyOpacity},
+		Opacity:    Opacity(opacity),
+	}, nil)
+}
+
+func sceneExtOpacityEaseOut(c *Context) RenderCommandArray {
+	opacityEaseFrame(c, 0.3)
+	c.EndLayout(oracleTransitionDelta)
+	opacityEaseFrame(c, 0.7)
+	c.EndLayout(oracleTransitionDelta)
+	opacityEaseFrame(c, 0.7)
+	c.EndLayout(oracleTransitionDelta)
+	opacityEaseFrame(c, 0.69)
+	return c.EndLayout(oracleTransitionDelta)
+}
+
+// opacityLeave mirrors oracle/main.c::opacity_leave.
+func opacityLeave() TransitionElementConfig {
+	return TransitionElementConfig{
+		Handler: opacityLerp, Duration: 1, Properties: TransitionPropertyOpacity,
+		Exit: TransitionExitConfig{SetFinalState: opacityZero, Trigger: TransitionExitTriggerWhenParentExits},
+	}
+}
+
+// opacityLeavingFloat mirrors oracle/main.c::opacity_leaving_float.
+func opacityLeavingFloat(c *Context, id string, y float32) {
+	BoxID(c, id, Decl{
+		Layout: LayoutConfig{Sizing: opacitySize(10, 10)}, BackgroundColor: extChipColor(0),
+		Floating: FloatingElementConfig{Offset: Vector2{Y: y}, AttachTo: AttachToParent}, Transition: opacityLeave(),
+	}, nil)
+}
+
+// opacityExitFloatingFrame mirrors oracle/main.c::opacity_exit_floating_frame.
+func opacityExitFloatingFrame(c *Context, declared bool) {
+	c.BeginLayout()
+	if declared {
+		BoxID(c, "fading", Decl{Layout: LayoutConfig{Sizing: opacitySize(40, 40)}, BackgroundColor: extChipColor(1), Transition: opacityLeave()}, func() {
+			opacityLeavingFloat(c, "follows", 0)
+		})
+		BoxID(c, "dim", Decl{Layout: LayoutConfig{Sizing: opacitySize(40, 40)}, BackgroundColor: extChipColor(2), Opacity: Opacity(0.5)}, func() {
+			opacityLeavingFloat(c, "kept", 0)
+		})
+		return
+	}
+	for i := range 4 {
+		BoxIDOffset(c, "decoy", uint32(i), Decl{Layout: LayoutConfig{Sizing: opacitySize(5, 5)}, Opacity: Opacity(0.25)}, nil)
+	}
+}
+
+func sceneExtOpacityExitFloating(c *Context) RenderCommandArray {
+	opacityExitFloatingFrame(c, true)
+	c.EndLayout(oracleTransitionDelta)
+	opacityExitFloatingFrame(c, false)
+	c.EndLayout(oracleTransitionDelta)
+	opacityExitFloatingFrame(c, false)
+	return c.EndLayout(oracleTransitionDelta)
+}
+
+func opacityFaint(state TransitionData, _ TransitionProperty) TransitionData {
+	state.Opacity = 0.4
+	return state
+}
+
+// opacityExitOrphanFrame mirrors oracle/main.c::opacity_exit_orphan_frame.
+func opacityExitOrphanFrame(c *Context, frame int) {
+	brief := TransitionElementConfig{
+		Handler: opacityLerp, Duration: 0.15, Properties: TransitionPropertyOpacity,
+		Exit: TransitionExitConfig{SetFinalState: opacityFaint},
+	}
+	idle := TransitionElementConfig{Handler: opacityLerp, Duration: 1, Properties: TransitionPropertyOpacity}
+	c.BeginLayout()
+	BoxID(c, "row", Decl{Layout: LayoutConfig{ChildGap: 8}}, func() {
+		if frame == 0 {
+			BoxID(c, "brief", Decl{Layout: LayoutConfig{Sizing: opacitySize(40, 40)}, BackgroundColor: extChipColor(0), Transition: brief, Opacity: Opacity(0.8)}, func() {
+				opacityLeavingFloat(c, "outlives", 60)
+			})
+			BoxID(c, "parent", Decl{Layout: LayoutConfig{Padding: PaddingAll(4)}, BackgroundColor: extChipColor(1), Opacity: Opacity(0.5)}, func() {
+				BoxID(c, "child", Decl{Layout: LayoutConfig{Sizing: opacitySize(20, 20)}, BackgroundColor: extChipColor(0), Transition: opacityLeave()}, nil)
+			})
+			BoxID(c, "holder", Decl{Layout: LayoutConfig{Sizing: opacitySize(30, 30)}, BackgroundColor: extChipColor(2), Opacity: Opacity(0.5)}, func() {
+				opacityLeavingFloat(c, "carried", 60)
+			})
+		}
+		if frame < 3 {
+			BoxID(c, "late", Decl{Layout: LayoutConfig{Padding: PaddingAll(4)}, BackgroundColor: extChipColor(1), Opacity: Opacity(0.6)}, func() {
+				if frame == 0 {
+					BoxID(c, "leaver", Decl{Layout: LayoutConfig{Sizing: opacitySize(20, 20)}, BackgroundColor: extChipColor(2), Transition: opacityLeave()}, nil)
+				}
+			})
+		}
+		if frame > 0 {
+			BoxID(c, "other", Decl{Layout: LayoutConfig{Padding: PaddingAll(4)}, BackgroundColor: extChipColor(1)}, func() {
+				BoxID(c, "holder", Decl{Layout: LayoutConfig{Sizing: opacitySize(30, 30)}, BackgroundColor: extChipColor(2), Transition: idle, Opacity: Opacity(0.25)}, nil)
+			})
+		}
+	})
+}
+
+func sceneExtOpacityExitOrphan(c *Context) RenderCommandArray {
+	for frame := range 4 {
+		opacityExitOrphanFrame(c, frame)
+		c.EndLayout(oracleTransitionDelta)
+	}
+	opacityExitOrphanFrame(c, 4)
 	return c.EndLayout(oracleTransitionDelta)
 }

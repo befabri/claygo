@@ -110,6 +110,11 @@ type TransitionData struct {
 	OverlayColor    Color
 	BorderColor     Color
 	BorderWidth     BorderWidth
+	// Opacity is the opacity the element is drawn at, 1 when Decl.Opacity is
+	// unset. Animated when Properties has TransitionPropertyOpacity.
+	//
+	// claygo extension; see Decl.Opacity.
+	Opacity float32
 }
 
 // TransitionCallbackArguments is passed to the user's transition handler each
@@ -165,4 +170,16 @@ type Decl struct {
 	Border          BorderElementConfig
 	Transition      TransitionElementConfig
 	UserData        any
+	// Opacity draws the element and its descendants as one layer composited
+	// at the given opacity, as CSS opacity does: Opacity(0.5) is half
+	// transparent. The element's commands and those of its descendants are
+	// bracketed by RenderCommandTypeOpacityStart and RenderCommandTypeOpacityEnd
+	// for the renderer to composite. Unset, or at 1, nothing changes; at 0
+	// the subtree emits no commands and is still laid out and still takes
+	// the pointer. Floating descendants are drawn as separate trees, each in
+	// a group of its own at its opacity times that of the elements it is
+	// declared in.
+	//
+	// claygo extension; upstream Clay has no group opacity.
+	Opacity OpacityElementConfig
 }

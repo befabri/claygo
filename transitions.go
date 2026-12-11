@@ -65,13 +65,15 @@ func (c *Context) findOrCreateTransitionData(openLE *LayoutElement, parent *Layo
 		existing.TransitionOut = decl.Transition.Exit.SetFinalState != nil
 		return
 	}
-	c.transitionDatas.Add(transitionDataInternal{
+	data := transitionDataInternal{
 		ElementThisFrame: openLE,
 		ElementID:        openLE.ID,
 		ParentID:         parent.ID,
 		SiblingIndex:     parent.Children.Length,
 		TransitionOut:    decl.Transition.Exit.SetFinalState != nil,
-	})
+	}
+	opacityInitTransition(&data, openLE)
+	c.transitionDatas.Add(data)
 }
 
 // applyStoredTransitionToBoundingBox is the read-side override called during
@@ -161,6 +163,9 @@ func applyTransitionedPropertiesToElement(currentElement *LayoutElement, propert
 	}
 	if properties&TransitionPropertyBorderWidth != 0 {
 		currentElement.Config.Border.Width = data.BorderWidth
+	}
+	if properties&TransitionPropertyOpacity != 0 {
+		currentElement.Config.Opacity = Opacity(data.Opacity)
 	}
 }
 
@@ -532,6 +537,8 @@ func (c *Context) snapshotTransitionElements() {
 			if len(subtree) == 0 {
 				continue
 			}
+			// What an exit clone keeps once the element it was declared in is gone.
+			subtree[0].opacityInherited = c.opacityInherited(data.ElementThisFrame)
 			data.ElementSnapshotSubtree = subtree
 		}
 	}
@@ -627,6 +634,7 @@ func (c *Context) advanceTransitions(deltaTime float32) {
 				BorderColor:     currentElement.Config.Border.Color,
 				BorderWidth:     currentElement.Config.Border.Width,
 			}
+			targetState.Opacity = opacityOf(currentElement)
 		}
 		oldTargetState := td.TargetState
 		td.TargetState = targetState
@@ -713,6 +721,9 @@ func (c *Context) advanceTransitions(deltaTime float32) {
 			if properties&TransitionPropertyBorderWidth != 0 &&
 				!borderWidthEqual(oldTargetState.BorderWidth, targetState.BorderWidth) {
 				newActive |= TransitionPropertyBorderWidth
+			}
+			if properties&TransitionPropertyOpacity != 0 && oldTargetState.Opacity != targetState.Opacity {
+				newActive |= TransitionPropertyOpacity
 			}
 			if newActive != 0 {
 				td.ElapsedTime = 0

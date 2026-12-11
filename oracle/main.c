@@ -33,8 +33,13 @@
 #include <string.h>
 
 #if !defined(CLAY_ORACLE_UPSTREAM) && !defined(CLAY_ORACLE_NATIVE)
+// Each flag sets an extension's trivial case in every declaration of a
+// scene, opacity where the scene sets none. The scene must then reproduce
+// its golden.
 static bool inject_disabled_clip_scopes;
-static void configure_with_disabled_clip_scopes(Clay_ElementDeclaration declaration) {
+static bool inject_full_opacity;
+static void configure_with_trivial_extensions(Clay_ElementDeclaration declaration) {
+    if (inject_full_opacity && !declaration.opacity.enabled) declaration.opacity = CLAY_OPACITY(1);
     if (inject_disabled_clip_scopes) {
         Clay_ClipScope disabled[] = {{0}, {.elementId = CLAY_ID("missing-disabled-scope")}};
         declaration.floating.clipScopes = (Clay_ClipScopeSlice){2, disabled};
@@ -43,7 +48,7 @@ static void configure_with_disabled_clip_scopes(Clay_ElementDeclaration declarat
     }
     Clay__ConfigureOpenElement(declaration);
 }
-#define Clay__ConfigureOpenElement(...) configure_with_disabled_clip_scopes(__VA_ARGS__)
+#define Clay__ConfigureOpenElement(...) configure_with_trivial_extensions(__VA_ARGS__)
 #endif
 
 // ---------------------------------------------------------------------------
@@ -137,6 +142,10 @@ static const char *cmd_type_name(Clay_RenderCommandType t) {
         case CLAY_RENDER_COMMAND_TYPE_OVERLAY_COLOR_START: return "OVERLAY_COLOR_START";
         case CLAY_RENDER_COMMAND_TYPE_OVERLAY_COLOR_END:   return "OVERLAY_COLOR_END";
         case CLAY_RENDER_COMMAND_TYPE_CUSTOM:              return "CUSTOM";
+#if !defined(CLAY_ORACLE_UPSTREAM) && !defined(CLAY_ORACLE_NATIVE)
+        case CLAY_RENDER_COMMAND_TYPE_OPACITY_START:       return "OPACITY_START";
+        case CLAY_RENDER_COMMAND_TYPE_OPACITY_END:         return "OPACITY_END";
+#endif
         default:                                           return "UNKNOWN";
     }
 }
@@ -221,6 +230,12 @@ static void dump_command(Clay_RenderCommand *cmd) {
             printf(",\"cornerRadius\":");
             j_corner(cmd->renderData.custom.cornerRadius);
             break;
+#if !defined(CLAY_ORACLE_UPSTREAM) && !defined(CLAY_ORACLE_NATIVE)
+        case CLAY_RENDER_COMMAND_TYPE_OPACITY_START:
+        case CLAY_RENDER_COMMAND_TYPE_OPACITY_END:
+            printf(",\"opacity\":%.9g", cmd->renderData.opacity.opacity);
+            break;
+#endif
         default:
             break;
     }
@@ -2270,6 +2285,425 @@ static Clay_RenderCommandArray scene_ext_back_to_front_exit_transition(void) {
     return Clay_EndLayout(ORACLE_TRANSITION_DELTA);
 }
 
+// ---------------------------------------------------------------------------
+// Extension scenes: opacity (docs/opacity-spec.md)
+// ---------------------------------------------------------------------------
+
+static Clay_Sizing opacity_size(float w, float h) {
+    return (Clay_Sizing){ CLAY_SIZING_FIXED(w), CLAY_SIZING_FIXED(h) };
+}
+
+// A group with every other config: its pair is outermost, around the
+// overlay, scissor, background, children, border and divider. An image that
+// is a custom element too is a group as well. The last three are not groups:
+// full opacity, a value over 1, and a value without the enabled flag.
+static Clay_RenderCommandArray scene_ext_opacity_group(void) {
+    static int payload;
+    Clay_BeginLayout();
+    CLAY(CLAY_ID("row"), { .layout = { .childGap = 8 } }) {
+        ext_chip(0, 40, 40);
+        CLAY(CLAY_ID("group"), {
+            .layout = { .sizing = opacity_size(200, 100), .padding = CLAY_PADDING_ALL(8), .childGap = 8 },
+            .backgroundColor = { 30, 30, 36, 255 }, .overlayColor = { 0, 0, 255, 80 }, .cornerRadius = { 6, 6, 6, 6 },
+            .clip = { .horizontal = true, .vertical = true },
+            .border = { .color = { 240, 200, 80, 255 }, .width = { 1, 1, 1, 1, 2 } },
+            .opacity = CLAY_OPACITY(0.5f),
+        }) {
+            ext_chip(1, 40, 40);
+            CLAY_TEXT(CLAY_STRING("faded"), CLAY_TEXT_CONFIG({ .textColor = { 240, 240, 240, 255 }, .fontSize = 16 }));
+        }
+        CLAY(CLAY_ID("picture"), { .layout = { .sizing = opacity_size(40, 40) }, .image = { .imageData = &payload }, .custom = { .customData = &payload }, .opacity = CLAY_OPACITY(0.25f) });
+        CLAY(CLAY_ID("full"), { .layout = { .sizing = opacity_size(40, 40) }, .backgroundColor = ext_chip_color(2), .opacity = CLAY_OPACITY(1) });
+        CLAY(CLAY_ID("over"), { .layout = { .sizing = opacity_size(40, 40) }, .backgroundColor = ext_chip_color(2), .opacity = CLAY_OPACITY(1.5f) });
+        CLAY(CLAY_ID("unset"), { .layout = { .sizing = opacity_size(40, 40) }, .backgroundColor = ext_chip_color(2), .opacity = { .value = 0.25f } });
+    }
+    return Clay_EndLayout(0.0f);
+}
+
+// A group inside a group, and hidden elements inside a group: opacity 0 and
+// below draw nothing, whatever they contain, and still take the pointer.
+static Clay_RenderCommandArray scene_ext_opacity_nested(void) {
+    Clay_BeginLayout();
+    CLAY(CLAY_ID("outer"), { .layout = { .padding = CLAY_PADDING_ALL(10), .childGap = 10 }, .backgroundColor = { 30, 30, 36, 255 }, .opacity = CLAY_OPACITY(0.8f) }) {
+        CLAY(CLAY_ID("inner"), { .layout = { .padding = CLAY_PADDING_ALL(5) }, .backgroundColor = { 50, 50, 60, 255 }, .opacity = CLAY_OPACITY(0.5f) }) {
+            ext_chip(0, 40, 40);
+        }
+        CLAY(CLAY_ID("hidden"), {
+            .layout = { .padding = CLAY_PADDING_ALL(5), .childGap = 5 }, .backgroundColor = { 50, 50, 60, 255 },
+            .clip = { .vertical = true }, .border = { .color = { 240, 200, 80, 255 }, .width = { 1, 1, 1, 1, 1 } },
+            .opacity = CLAY_OPACITY(0),
+        }) {
+            ext_chip(1, 40, 40);
+            CLAY_TEXT(CLAY_STRING("unseen"), CLAY_TEXT_CONFIG({ .textColor = { 240, 240, 240, 255 }, .fontSize = 16 }));
+            CLAY(CLAY_ID("group-in-hidden"), { .layout = { .sizing = opacity_size(20, 20) }, .backgroundColor = ext_chip_color(2), .opacity = CLAY_OPACITY(0.5f) });
+        }
+        CLAY(CLAY_ID("negative"), { .layout = { .sizing = opacity_size(40, 40) }, .backgroundColor = ext_chip_color(2), .opacity = CLAY_OPACITY(-1) });
+        ext_chip(2, 40, 40);
+    }
+    Clay_RenderCommandArray commands = Clay_EndLayout(0.0f);
+    Clay_BoundingBox hidden = Clay_GetElementData(CLAY_ID("hidden")).boundingBox;
+    if (hidden.x != 70 || hidden.y != 10 || hidden.width != 128 || hidden.height != 50) {
+        fprintf(stderr, "hidden element laid out at (%g, %g, %g, %g)\n", hidden.x, hidden.y, hidden.width, hidden.height);
+        exit(1);
+    }
+    clip_expect_hit(CLAY_ID("hidden"), (Clay_Vector2){ 72, 12 }, true);
+    clip_expect_hit(CLAY_ID("group-in-hidden"), (Clay_Vector2){ 180, 20 }, true);
+    clip_expect_hit(CLAY_ID("negative"), (Clay_Vector2){ 210, 20 }, true);
+    return commands;
+}
+
+static void opacity_float(Clay_ElementId id, int chip, float size, Clay_FloatingElementConfig floating, Clay_OpacityElementConfig opacity) {
+    CLAY(id, { .layout = { .sizing = opacity_size(size, size) }, .backgroundColor = ext_chip_color(chip), .floating = floating, .opacity = opacity });
+}
+
+// A floating element is a tree root of its own, drawn apart from the
+// elements it is declared in, and fades with them all the same: its group
+// is at its own opacity times theirs, whatever it attaches to and whatever
+// its z-index, and it is hidden when one of them is. It keeps the scissor it
+// inherits around its pair and drops that scissor when it is hidden. The
+// last one is declared in nothing faded and has no pair.
+static Clay_RenderCommandArray scene_ext_opacity_floating(void) {
+    Clay_OpacityElementConfig unset = { 0 };
+    Clay_BeginLayout();
+    CLAY(CLAY_ID("viewport"), { .layout = { .sizing = opacity_size(300, 100), .childGap = 10 }, .clip = { .horizontal = true, .vertical = true } }) {
+        CLAY(CLAY_ID("group"), { .layout = { .sizing = opacity_size(100, 60) }, .backgroundColor = { 30, 30, 36, 255 }, .opacity = CLAY_OPACITY(0.5f) }) {
+            ext_chip(0, 20, 20);
+            opacity_float(CLAY_ID("float"), 1, 30, (Clay_FloatingElementConfig){ .offset = { 10, 10 }, .attachTo = CLAY_ATTACH_TO_PARENT }, unset);
+            opacity_float(CLAY_ID("float-under"), 0, 30, (Clay_FloatingElementConfig){ .offset = { 10, 50 }, .zIndex = -1, .attachTo = CLAY_ATTACH_TO_PARENT }, unset);
+            CLAY(CLAY_ID("float-group"), {
+                .layout = { .sizing = opacity_size(30, 30) }, .backgroundColor = ext_chip_color(2),
+                .floating = { .offset = { 50, 10 }, .zIndex = 1, .attachTo = CLAY_ATTACH_TO_PARENT, .clipTo = CLAY_CLIP_TO_ATTACHED_PARENT },
+                .opacity = CLAY_OPACITY(0.25f),
+            }) {
+                opacity_float(CLAY_ID("float-nested"), 0, 10, (Clay_FloatingElementConfig){ .offset = { 5, 5 }, .zIndex = 2, .attachTo = CLAY_ATTACH_TO_PARENT }, unset);
+            }
+            opacity_float(CLAY_ID("float-hidden"), 0, 30, (Clay_FloatingElementConfig){ .offset = { 90, 10 }, .zIndex = 3, .attachTo = CLAY_ATTACH_TO_PARENT, .clipTo = CLAY_CLIP_TO_ATTACHED_PARENT }, CLAY_OPACITY(0));
+            opacity_float(CLAY_ID("float-root"), 1, 30, (Clay_FloatingElementConfig){ .offset = { 200, 200 }, .zIndex = 4, .attachTo = CLAY_ATTACH_TO_ROOT }, unset);
+            opacity_float(CLAY_ID("float-elsewhere"), 2, 30, (Clay_FloatingElementConfig){ .offset = { 0, 300 }, .parentId = CLAY_ID("viewport").id, .zIndex = 5, .attachTo = CLAY_ATTACH_TO_ELEMENT_WITH_ID }, unset);
+            // Groups and floats without an id, or with an indexed one,
+            // record where they are declared the same way.
+            CLAY_AUTO_ID({ .layout = { .sizing = opacity_size(10, 10) }, .opacity = CLAY_OPACITY(0.5f) }) {
+                opacity_float(CLAY_ID("float-in-auto"), 0, 10, (Clay_FloatingElementConfig){ .offset = { 150, 10 }, .zIndex = 8, .attachTo = CLAY_ATTACH_TO_ROOT }, unset);
+            }
+            CLAY_AUTO_ID({ .layout = { .sizing = opacity_size(10, 10) }, .backgroundColor = ext_chip_color(1), .floating = { .offset = { 170, 10 }, .zIndex = 9, .attachTo = CLAY_ATTACH_TO_ROOT } });
+            CLAY(CLAY_IDI("indexed", 1), { .layout = { .sizing = opacity_size(10, 10) }, .opacity = CLAY_OPACITY(0.5f) }) {
+                CLAY(CLAY_IDI("float-indexed", 1), { .layout = { .sizing = opacity_size(10, 10) }, .backgroundColor = ext_chip_color(2), .floating = { .offset = { 190, 10 }, .zIndex = 10, .attachTo = CLAY_ATTACH_TO_ROOT } });
+            }
+        }
+        CLAY(CLAY_ID("hidden"), { .layout = { .sizing = opacity_size(100, 60) }, .backgroundColor = { 30, 30, 36, 255 }, .opacity = CLAY_OPACITY(0) }) {
+            opacity_float(CLAY_ID("float-of-hidden"), 1, 30, (Clay_FloatingElementConfig){ .offset = { 10, 10 }, .zIndex = 6, .attachTo = CLAY_ATTACH_TO_PARENT }, unset);
+        }
+        opacity_float(CLAY_ID("float-plain"), 2, 30, (Clay_FloatingElementConfig){ .offset = { 250, 10 }, .zIndex = 7, .attachTo = CLAY_ATTACH_TO_PARENT }, unset);
+    }
+    return Clay_EndLayout(0.0f);
+}
+
+// Culled groups. One above the layout opens when its tall child is drawn.
+// One that also clips opens its group, then its scissor. A culled clip owner
+// around a culled group, and the reverse, keep their pairs nested. A group
+// with nothing on screen emits nothing.
+static Clay_RenderCommandArray scene_ext_opacity_offscreen(void) {
+    Clay_ClipElementConfig shifted = { .vertical = true, .childOffset = { -2000, 0 } };
+    Clay_BeginLayout();
+    CLAY(CLAY_ID("above"), {
+        .layout = { .sizing = opacity_size(100, 30) }, .backgroundColor = { 30, 30, 36, 255 },
+        .floating = { .offset = { 0, -50 }, .attachTo = CLAY_ATTACH_TO_ROOT },
+        .opacity = CLAY_OPACITY(0.5f),
+    }) {
+        ext_chip(0, 100, 100);
+    }
+    CLAY(CLAY_ID("clipping"), {
+        .layout = { .sizing = opacity_size(100, 30) },
+        .floating = { .offset = { 2000, 100 }, .zIndex = 1, .attachTo = CLAY_ATTACH_TO_ROOT },
+        .clip = shifted, .opacity = CLAY_OPACITY(0.5f),
+    }) {
+        ext_chip(1, 100, 20);
+    }
+    CLAY(CLAY_ID("clip-outside"), {
+        .layout = { .sizing = opacity_size(100, 30) },
+        .floating = { .offset = { 2000, 200 }, .zIndex = 2, .attachTo = CLAY_ATTACH_TO_ROOT },
+        .clip = { .vertical = true },
+    }) {
+        CLAY(CLAY_ID("group-inside"), { .layout = { .sizing = opacity_size(100, 30) }, .clip = shifted, .opacity = CLAY_OPACITY(0.5f) }) {
+            ext_chip(2, 100, 20);
+        }
+    }
+    CLAY(CLAY_ID("group-outside"), {
+        .layout = { .sizing = opacity_size(100, 30) },
+        .floating = { .offset = { 2000, 300 }, .zIndex = 3, .attachTo = CLAY_ATTACH_TO_ROOT },
+        .opacity = CLAY_OPACITY(0.5f),
+    }) {
+        CLAY(CLAY_ID("clip-inside"), { .layout = { .sizing = opacity_size(100, 30) }, .clip = shifted }) {
+            ext_chip(0, 100, 20);
+        }
+    }
+    CLAY(CLAY_ID("gone"), {
+        .layout = { .sizing = opacity_size(100, 30) }, .backgroundColor = { 30, 30, 36, 255 },
+        .floating = { .offset = { 3000, 0 }, .zIndex = 4, .attachTo = CLAY_ATTACH_TO_ROOT },
+        .opacity = CLAY_OPACITY(0.5f),
+    }) {
+        ext_chip(1, 20, 20);
+    }
+    return Clay_EndLayout(0.0f);
+}
+
+static bool opacity_lerp(Clay_TransitionCallbackArguments args) {
+    float t = args.duration <= 0 ? 1 : args.elapsedTime / args.duration;
+    if (t >= 1) t = 1;
+    if (args.properties & CLAY_TRANSITION_PROPERTY_OPACITY) {
+        args.current->opacity = args.initial.opacity + (args.target.opacity - args.initial.opacity) * t;
+    }
+    return t >= 1;
+}
+
+static Clay_TransitionData opacity_zero(Clay_TransitionData state, Clay_TransitionProperty properties) {
+    state.opacity = 0;
+    return state;
+}
+
+static void opacity_transition_frame(float steady, bool entering, bool leaving) {
+    Clay_TransitionElementConfig transition = {
+        .handler = opacity_lerp, .duration = 1, .properties = CLAY_TRANSITION_PROPERTY_OPACITY,
+        .enter = { .setInitialState = opacity_zero }, .exit = { .setFinalState = opacity_zero },
+    };
+    Clay_OpacityElementConfig unset = { 0 };
+    Clay_BeginLayout();
+    CLAY(CLAY_ID("panel"), { .layout = { .childGap = 8 } }) {
+        CLAY(CLAY_ID("steady"), { .layout = { .sizing = opacity_size(40, 40) }, .backgroundColor = ext_chip_color(0), .transition = transition, .opacity = CLAY_OPACITY(steady) }) {
+            opacity_float(CLAY_ID("steady-float"), 1, 10, (Clay_FloatingElementConfig){ .offset = { 0, 100 }, .attachTo = CLAY_ATTACH_TO_PARENT }, unset);
+            if (leaving) {
+                CLAY(CLAY_ID("leaving-float"), {
+                    .layout = { .sizing = opacity_size(10, 10) }, .backgroundColor = ext_chip_color(0),
+                    .floating = { .offset = { 0, 140 }, .attachTo = CLAY_ATTACH_TO_PARENT }, .transition = transition,
+                });
+            }
+        }
+        if (entering) {
+            CLAY(CLAY_ID("entering"), { .layout = { .sizing = opacity_size(40, 40) }, .backgroundColor = ext_chip_color(1), .transition = transition }) {
+                opacity_float(CLAY_ID("entering-float"), 2, 10, (Clay_FloatingElementConfig){ .offset = { 0, 120 }, .attachTo = CLAY_ATTACH_TO_PARENT }, unset);
+            }
+        }
+        if (leaving) {
+            CLAY(CLAY_ID("leaving"), { .layout = { .padding = CLAY_PADDING_ALL(4) }, .backgroundColor = { 30, 30, 36, 255 }, .transition = transition }) {
+                ext_chip(2, 20, 20);
+            }
+        }
+    }
+}
+
+// The third frame is a tenth of the way through two transitions: a declared
+// opacity moving from 0.8 to 0.4, and an exit clone, with its child inside
+// the pair, fading out from 1. The floating children of the first follow it:
+// one takes the moving opacity, and one that is itself an exit clone
+// multiplies its own fade by it.
+static Clay_RenderCommandArray scene_ext_opacity_transition(void) {
+    opacity_transition_frame(0.8f, false, true);
+    Clay_EndLayout(ORACLE_TRANSITION_DELTA);
+    opacity_transition_frame(0.4f, false, false);
+    Clay_EndLayout(ORACLE_TRANSITION_DELTA);
+    opacity_transition_frame(0.4f, false, false);
+    return Clay_EndLayout(ORACLE_TRANSITION_DELTA);
+}
+
+// The frame an element starts to fade in on: its opacity is 0, and it and
+// its floating child are hidden. The exit clone beside it starts from 1 and
+// is not yet a group; the floating one has only what it inherits.
+static Clay_RenderCommandArray scene_ext_opacity_enter_hidden(void) {
+    opacity_transition_frame(0.8f, false, true);
+    Clay_EndLayout(ORACLE_TRANSITION_DELTA);
+    opacity_transition_frame(0.8f, true, false);
+    return Clay_EndLayout(ORACLE_TRANSITION_DELTA);
+}
+
+static void opacity_added_frame(bool withTransition) {
+    Clay_TransitionElementConfig transition = { 0 };
+    if (withTransition) {
+        transition = (Clay_TransitionElementConfig){ .handler = opacity_lerp, .duration = 1, .properties = CLAY_TRANSITION_PROPERTY_OPACITY };
+    }
+    Clay_OpacityElementConfig unset = { 0 };
+    Clay_BeginLayout();
+    CLAY(CLAY_ID("row"), { .layout = { .childGap = 8 } }) {
+        CLAY(CLAY_ID("faded"), { .layout = { .sizing = opacity_size(40, 40) }, .backgroundColor = ext_chip_color(0), .transition = transition, .opacity = CLAY_OPACITY(0.5f) });
+        CLAY(CLAY_ID("opaque"), { .layout = { .sizing = opacity_size(40, 40) }, .backgroundColor = ext_chip_color(1), .transition = transition, .opacity = unset });
+        CLAY(CLAY_ID("unseen"), { .layout = { .sizing = opacity_size(40, 40) }, .backgroundColor = ext_chip_color(2), .transition = transition, .opacity = CLAY_OPACITY(0) });
+    }
+}
+
+// Elements already on screen are given an opacity transition. Its record
+// starts at the opacity each declares, so the frame draws what the one
+// before it drew: a group, an opaque element, and nothing for the third.
+static Clay_RenderCommandArray scene_ext_opacity_transition_added(void) {
+    opacity_added_frame(false);
+    Clay_EndLayout(ORACLE_TRANSITION_DELTA);
+    opacity_added_frame(true);
+    return Clay_EndLayout(ORACLE_TRANSITION_DELTA);
+}
+
+static bool opacity_background_lerp(Clay_TransitionCallbackArguments args) {
+    background_lerp(args);
+    return opacity_lerp(args);
+}
+
+static void opacity_running_frame(bool withTransition, float opacity) {
+    Clay_TransitionElementConfig transition = { 0 };
+    if (withTransition) {
+        transition = (Clay_TransitionElementConfig){
+            .handler = opacity_background_lerp, .duration = 1,
+            .properties = CLAY_TRANSITION_PROPERTY_OPACITY | CLAY_TRANSITION_PROPERTY_BACKGROUND_COLOR,
+        };
+    }
+    Clay_BeginLayout();
+    CLAY(CLAY_ID("faded"), { .layout = { .sizing = opacity_size(40, 40) }, .backgroundColor = ext_chip_color(0), .transition = transition, .opacity = CLAY_OPACITY(opacity) }) {
+        ext_chip(1, 20, 20);
+    }
+}
+
+// An element on screen is given a transition for its opacity and its
+// background. Upstream starts the background of a new record from zero, so
+// that one runs at once and the element has no rectangle yet. The declared
+// opacity changes while it does, and moves from the opacity the record
+// started at: the frame draws the group at 0.5, where a record whose opacity
+// started from zero would hide it and its child.
+static Clay_RenderCommandArray scene_ext_opacity_transition_while_running(void) {
+    opacity_running_frame(false, 0.5f);
+    Clay_EndLayout(ORACLE_TRANSITION_DELTA);
+    opacity_running_frame(true, 0.5f);
+    Clay_EndLayout(ORACLE_TRANSITION_DELTA);
+    opacity_running_frame(true, 0.4f);
+    return Clay_EndLayout(ORACLE_TRANSITION_DELTA);
+}
+
+static void opacity_ease_frame(float opacity) {
+    Clay_BeginLayout();
+    CLAY(CLAY_ID("eased"), {
+        .layout = { .sizing = opacity_size(40, 40) }, .backgroundColor = ext_chip_color(0),
+        .transition = { .handler = Clay_EaseOut, .duration = 0.3f, .properties = CLAY_TRANSITION_PROPERTY_OPACITY },
+        .opacity = CLAY_OPACITY(opacity),
+    });
+}
+
+// Clay_EaseOut moves an opacity along its curve. The third frame is a third
+// of the way through a move from 0.3 to 0.7; no value on the way is exact in
+// binary. The last moves the target by a hundredth, which starts the move
+// again from there: targets compare exactly.
+static Clay_RenderCommandArray scene_ext_opacity_ease_out(void) {
+    opacity_ease_frame(0.3f);
+    Clay_EndLayout(ORACLE_TRANSITION_DELTA);
+    opacity_ease_frame(0.7f);
+    Clay_EndLayout(ORACLE_TRANSITION_DELTA);
+    opacity_ease_frame(0.7f);
+    Clay_EndLayout(ORACLE_TRANSITION_DELTA);
+    opacity_ease_frame(0.69f);
+    return Clay_EndLayout(ORACLE_TRANSITION_DELTA);
+}
+
+// An element that fades out over a second, also when what it is declared in
+// leaves with it.
+static Clay_TransitionElementConfig opacity_leave(void) {
+    return (Clay_TransitionElementConfig){
+        .handler = opacity_lerp, .duration = 1, .properties = CLAY_TRANSITION_PROPERTY_OPACITY,
+        .exit = { .setFinalState = opacity_zero, .trigger = CLAY_TRANSITION_EXIT_TRIGGER_WHEN_PARENT_EXITS },
+    };
+}
+
+static void opacity_leaving_float(Clay_ElementId id, float y) {
+    CLAY(id, {
+        .layout = { .sizing = opacity_size(10, 10) }, .backgroundColor = ext_chip_color(0),
+        .floating = { .offset = { 0, y }, .attachTo = CLAY_ATTACH_TO_PARENT }, .transition = opacity_leave(),
+    });
+}
+
+static void opacity_exit_floating_frame(bool declared) {
+    Clay_BeginLayout();
+    if (declared) {
+        CLAY(CLAY_ID("fading"), { .layout = { .sizing = opacity_size(40, 40) }, .backgroundColor = ext_chip_color(1), .transition = opacity_leave() }) {
+            opacity_leaving_float(CLAY_ID("follows"), 0);
+        }
+        CLAY(CLAY_ID("dim"), { .layout = { .sizing = opacity_size(40, 40) }, .backgroundColor = ext_chip_color(2), .opacity = CLAY_OPACITY(0.5f) }) {
+            opacity_leaving_float(CLAY_ID("kept"), 0);
+        }
+    } else {
+        // Other elements take over the slots the four had, the one "dim" had
+        // included: what it used to be is no longer an ancestor.
+        for (int i = 0; i < 4; i++) {
+            CLAY(CLAY_IDI("decoy", i), { .layout = { .sizing = opacity_size(5, 5) }, .opacity = CLAY_OPACITY(0.25f) });
+        }
+    }
+}
+
+// Floating elements that leave on their own, one frame into their fade. One
+// is declared in an element that leaves with it, and keeps following that
+// clone: it is drawn at its own fade times the clone's. The other is declared
+// in a group that is gone without a transition, and keeps the 0.5 it last
+// inherited there.
+static Clay_RenderCommandArray scene_ext_opacity_exit_floating(void) {
+    opacity_exit_floating_frame(true);
+    Clay_EndLayout(ORACLE_TRANSITION_DELTA);
+    opacity_exit_floating_frame(false);
+    Clay_EndLayout(ORACLE_TRANSITION_DELTA);
+    opacity_exit_floating_frame(false);
+    return Clay_EndLayout(ORACLE_TRANSITION_DELTA);
+}
+
+static Clay_TransitionData opacity_faint(Clay_TransitionData state, Clay_TransitionProperty properties) {
+    state.opacity = 0.4f;
+    return state;
+}
+
+static void opacity_exit_orphan_frame(int frame) {
+    Clay_TransitionElementConfig brief = {
+        .handler = opacity_lerp, .duration = 0.15f, .properties = CLAY_TRANSITION_PROPERTY_OPACITY,
+        .exit = { .setFinalState = opacity_faint },
+    };
+    Clay_TransitionElementConfig idle = { .handler = opacity_lerp, .duration = 1, .properties = CLAY_TRANSITION_PROPERTY_OPACITY };
+    Clay_BeginLayout();
+    CLAY(CLAY_ID("row"), { .layout = { .childGap = 8 } }) {
+        if (frame == 0) {
+            CLAY(CLAY_ID("brief"), { .layout = { .sizing = opacity_size(40, 40) }, .backgroundColor = ext_chip_color(0), .transition = brief, .opacity = CLAY_OPACITY(0.8f) }) {
+                opacity_leaving_float(CLAY_ID("outlives"), 60);
+            }
+            CLAY(CLAY_ID("parent"), { .layout = { .padding = CLAY_PADDING_ALL(4) }, .backgroundColor = ext_chip_color(1), .opacity = CLAY_OPACITY(0.5f) }) {
+                CLAY(CLAY_ID("child"), { .layout = { .sizing = opacity_size(20, 20) }, .backgroundColor = ext_chip_color(0), .transition = opacity_leave() });
+            }
+            CLAY(CLAY_ID("holder"), { .layout = { .sizing = opacity_size(30, 30) }, .backgroundColor = ext_chip_color(2), .opacity = CLAY_OPACITY(0.5f) }) {
+                opacity_leaving_float(CLAY_ID("carried"), 60);
+            }
+        }
+        if (frame < 3) {
+            CLAY(CLAY_ID("late"), { .layout = { .padding = CLAY_PADDING_ALL(4) }, .backgroundColor = ext_chip_color(1), .opacity = CLAY_OPACITY(0.6f) }) {
+                if (frame == 0) {
+                    CLAY(CLAY_ID("leaver"), { .layout = { .sizing = opacity_size(20, 20) }, .backgroundColor = ext_chip_color(2), .transition = opacity_leave() });
+                }
+            }
+        }
+        if (frame > 0) {
+            CLAY(CLAY_ID("other"), { .layout = { .padding = CLAY_PADDING_ALL(4) }, .backgroundColor = ext_chip_color(1) }) {
+                CLAY(CLAY_ID("holder"), { .layout = { .sizing = opacity_size(30, 30) }, .backgroundColor = ext_chip_color(2), .transition = idle, .opacity = CLAY_OPACITY(0.25f) });
+            }
+        }
+    }
+}
+
+// Exit clones whose declaring element is gone keep what they last inherited
+// from it, so none jumps to its own opacity. Three frames into a fade to 0:
+// "child" lost its group in the frame it left in; "leaver" left first and
+// lost its group two frames later; "outlives" floats over a clone that
+// faded from 0.8 to 0.4 in a shorter exit of its own, which ended a frame
+// ago. "carried" is the other case: the id it was declared in is back,
+// elsewhere and at another opacity, and that is the element it follows.
+//
+// The transition "holder" comes back with does nothing but put an idle
+// record last. When the exit of "brief" ends, the last record takes its
+// slot, and upstream does not advance that record in that frame.
+static Clay_RenderCommandArray scene_ext_opacity_exit_orphan(void) {
+    for (int frame = 0; frame < 4; frame++) {
+        opacity_exit_orphan_frame(frame);
+        Clay_EndLayout(ORACLE_TRANSITION_DELTA);
+    }
+    opacity_exit_orphan_frame(4);
+    return Clay_EndLayout(ORACLE_TRANSITION_DELTA);
+}
+
 #endif // CLAY_ORACLE_UPSTREAM
 
 // ---------------------------------------------------------------------------
@@ -2363,6 +2797,17 @@ static Scene SCENES[] = {
     { "ext_back_to_front_text_wrap", scene_ext_back_to_front_text_wrap },
     { "ext_back_to_front_clip_scroll", scene_ext_back_to_front_clip_scroll },
     { "ext_back_to_front_exit_transition", scene_ext_back_to_front_exit_transition },
+    { "ext_opacity_group", scene_ext_opacity_group },
+    { "ext_opacity_nested", scene_ext_opacity_nested },
+    { "ext_opacity_floating", scene_ext_opacity_floating },
+    { "ext_opacity_offscreen", scene_ext_opacity_offscreen },
+    { "ext_opacity_transition", scene_ext_opacity_transition },
+    { "ext_opacity_enter_hidden", scene_ext_opacity_enter_hidden },
+    { "ext_opacity_transition_added", scene_ext_opacity_transition_added },
+    { "ext_opacity_transition_while_running", scene_ext_opacity_transition_while_running },
+    { "ext_opacity_ease_out", scene_ext_opacity_ease_out },
+    { "ext_opacity_exit_floating", scene_ext_opacity_exit_floating },
+    { "ext_opacity_exit_orphan", scene_ext_opacity_exit_orphan },
 #endif
 };
 static const int SCENE_COUNT = (int)(sizeof(SCENES) / sizeof(SCENES[0]));
@@ -2396,6 +2841,10 @@ int main(int argc, char **argv) {
 #if !defined(CLAY_ORACLE_UPSTREAM) && !defined(CLAY_ORACLE_NATIVE)
     if (argc == 3 && strcmp(argv[1], "--disabled-clip-scopes") == 0) {
         inject_disabled_clip_scopes = true;
+        argv++; argc--;
+    }
+    if (argc == 3 && strcmp(argv[1], "--full-opacity") == 0) {
+        inject_full_opacity = true;
         argv++; argc--;
     }
 #endif

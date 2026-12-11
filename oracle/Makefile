@@ -200,7 +200,9 @@ endef
 #   longer changes. Without the patch listed for it, a scene comes out as
 #   upstream has it.
 # - The patched binary reproduces the same baseline on every upstream and
-#   native_ scene, also with disabled scope entries.
+#   native_ scene, also with disabled scope entries and with an opacity of 1
+#   in each declaration that sets none, which every ext_ scene must survive
+#   as well.
 # - Every native_ scene comes out differently, or fails its own assertions,
 #   on the verbatim header and without the patch NATIVE_SCENES gives it, bar
 #   the NATIVE_GUARDS, which must come out the same on both.
@@ -288,7 +290,7 @@ verify:
 			fi; \
 			want=../testdata/$$s.native.golden.json; \
 		fi; \
-		for run in "$(BIN_NATIVE)" "$(BIN)" "$(BIN) --disabled-clip-scopes"; do \
+		for run in "$(BIN_NATIVE)" "$(BIN)" "$(BIN) --disabled-clip-scopes" "$(BIN) --full-opacity"; do \
 			if ! ./$$run $$s | cmp -s - $$want; then \
 				echo "verify: FAILED — $$run does not reproduce $$want"; exit 1; \
 			fi; \
@@ -296,7 +298,7 @@ verify:
 	done
 	@tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; $(outcome); \
 	for s in $$(./$(BIN_NATIVE) --list | grep '^native_'); do \
-		for run in "$(BIN_NATIVE)" "$(BIN)" "$(BIN) --disabled-clip-scopes"; do \
+		for run in "$(BIN_NATIVE)" "$(BIN)" "$(BIN) --disabled-clip-scopes" "$(BIN) --full-opacity"; do \
 			if ! ./$$run $$s | cmp -s - ../testdata/$$s.golden.json; then \
 				echo "verify: FAILED — $$run does not reproduce native scene $$s"; exit 1; \
 			fi; \
@@ -317,6 +319,11 @@ verify:
 				echo "verify: FAILED — NATIVE_GUARDS lists $$s, but $$binary does not reproduce it"; exit 1; \
 			fi; \
 		done; \
+	done
+	@for s in $$(./$(BIN) --list | grep '^ext_'); do \
+		if ! ./$(BIN) --full-opacity $$s | cmp -s - ../testdata/$$s.golden.json; then \
+			echo "verify: FAILED — an opacity of 1 changes $$s"; exit 1; \
+		fi; \
 	done
 	@echo "verify: OK — clay.h and the patches are the recorded ones; goldens reproduce; verbatim Clay reproduces the upstream goldens; native corrections change only the listed upstream scenes, each through its patch; native scenes need their patches; disabled extensions preserve the native baseline"
 

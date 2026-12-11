@@ -61,6 +61,18 @@ type Context struct {
 	clipCommands   Array[clipCommand]
 	clipLayoutPass uint64
 
+	// Opacity extension: hidden subtrees and culled groups open on the
+	// current path of the final-layout walk.
+	opacityHiddenDepth  int32
+	opacityPendingCount int32
+	opacityRoot         *LayoutElement
+	opacityRootValue    float32
+
+	// declarationHook, when set, replaces each declaration before it is
+	// applied. Tests use it to set an extension's field on every element of
+	// a scene, as the oracle's --full-opacity flag does.
+	declarationHook func(Decl) Decl
+
 	// ClipScopes extension: preserve last frame's scopes until exits are copied.
 	clipScopes, previousClipScopes Array[ClipScope]
 	warnMaxClipScopesExceeded      bool
