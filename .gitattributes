@@ -1,0 +1,4 @@
+# Goldens, patches and the oracle's scene list are compared byte for byte.
+oracle/CORRECTED_SCENES text eol=lf
+oracle/patches/* text eol=lf
+testdata/*.json text eol=lf
